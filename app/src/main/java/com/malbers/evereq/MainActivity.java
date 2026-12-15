@@ -1,6 +1,10 @@
 package com.malbers.evereq;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.text.InputFilter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.app.DownloadManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -181,7 +185,8 @@ public class MainActivity extends Activity implements EqView.Actions {
                 if (m == null || m.isEmpty()) m = find(j, "model");
                 String fw = find(j, "firmware");
                 String t = (m == null ? "Eversolo" : m) + (fw == null || fw.isEmpty() ? "" : " · fw " + fw);
-                ui.post(() -> { view.model = t; view.invalidate(); });
+                final String raw = find(j, "model"), dis = find(j, "disModel");
+                ui.post(() -> { view.model = t; fbModel = raw; fbDisModel = dis; fbFirmware = fw; view.invalidate(); });
             } catch (Exception ignored) { }
         });
     }
@@ -206,17 +211,23 @@ public class MainActivity extends Activity implements EqView.Actions {
         return null;
     }
 
-    /** S1 Export all: the player's reply, as it came, to Download/EverEQ/exports/<time>.json. */
+    /**
+     * Export all (beta.1-4, E2): ONE FILE PER CONFIG, named after it with the date ("Audiogram 50% (best)
+     * 2026-12-15.json"), in Download/EverEQ/exports. Never overwrites: Android adds " (1)" to a name taken the same day.
+     */
     @Override public void exportAll() {
         view.toast("Exporting…", 3000);
         background("export", () -> {
             String msg;
             try {
                 String body = api.get(EqApi.CONFIG_LIST);
-                if (EqConfigs.parse(body) == null) throw new java.io.IOException("not a config list");
-                String name = now("yyyyMMdd-HHmmss") + ".json";
-                saveOurs(name, body, "exports", "application/json");
-                msg = "Saved to Download › EverEQ › exports › " + name;
+                List<ImportSources.Item> all = ImportSources.items(body);
+                if (all.isEmpty()) throw new java.io.IOException("no EQ configs in the player's reply");
+                String date = now("yyyy-MM-dd");
+                for (ImportSources.Item it : all)
+                    saveOurs(ImportSources.exportName(it.parsed.name, date), ImportSources.exportText(it.raw), "exports", "application/json");
+                msg = "Saved " + all.size() + (all.size() == 1 ? " config" : " configs") + ", one file each, to Download › EverEQ › exports";
+                ui.post(() -> view.fileItems = null);   // re-read on the next look
             } catch (Exception e) {
                 msg = "Couldn't export: " + e.getMessage();
             }
@@ -260,6 +271,268 @@ public class MainActivity extends Activity implements EqView.Actions {
         });
     }
 
+    // ================================================================ 1.0.2: Put on player (EqWrite)
+
+    /** Read the config names (so the suggested name is free), then ask for a name. */
+    @Override public void putOnPlayer() {
+        final Audiogram.Result r = view.result;
+        if (r == null) return;
+        background("names", () -> {
+            List<String> names = new ArrayList<>();
+            String err = null;
+            try {
+                List<EqConfigs.Config> l = EqConfigs.parse(api.get(EqApi.CONFIG_LIST));
+                if (l == null) err = "The player's reply wasn't an EQ config list.";
+                else for (EqConfigs.Config c : l) names.add(c.name);
+            } catch (Exception e) {
+                err = "The player didn't answer (" + e.getClass().getSimpleName() + ").";
+            }
+            final String er = err;
+            ui.post(() -> {
+                if (er != null) view.toast(er, 6000);
+                else askName(r, names, EqWrite.suggestName(r, names));
+            });
+        });
+    }
+
+    /** Put on player's name box. */
+    private void askName(Audiogram.Result r, List<String> names, String text) {
+        askText("Put on player", "EverEQ makes a NEW EQ config on this player with these bands"
+                + (r.perEar ? ", Independent EQ on (an L and an R row)" : "") + " and EQ GAIN " + Check.db(r.start)
+                + ". Your other configs are not changed.\n\nName it (keep the suggestion or type your own):",
+            text, "Create", n -> {
+                String problem = EqWrite.nameProblem(n, names);
+                if (problem != null) { view.toast(problem, 5000); askName(r, names, n); return; }
+                create(r, n);
+            });
+    }
+
+    /** A system text box (so the player's on-screen keyboard works), pre-filled. Cancel left, the action right. */
+    private void askText(String title, String message, String text, String action, java.util.function.Consumer<String> ok) {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setText(text);
+        e.setSelectAllOnFocus(true);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(EqWrite.NAME_MAX)});
+        FrameLayout box = new FrameLayout(this);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, 0, pad, 0);
+        box.addView(e);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title)
+            .setMessage(message)
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(action, (d, w) -> ok.accept(e.getText().toString().trim()))
+            .show();
+    }
+
+    /** Add a blank config, save the result into it, read it back and show the check (S5). */
+    private void create(Audiogram.Result r, String name) {
+        view.busy("Putting it on the player", "Creating " + name + " and saving the bands…");
+        background("put", () -> {
+            boolean added = false;
+            EqConfigs.Config made = null;
+            String err = null;
+            try {
+                EqWrite w = new EqWrite("127.0.0.1");
+                JSONObject blank = w.add(name);
+                added = true;
+                int id = blank.getInt("id");
+                w.save(EqWrite.fill(blank, r));
+                List<EqConfigs.Config> l = EqConfigs.parse(api.get(EqApi.CONFIG_LIST));
+                if (l != null) for (EqConfigs.Config c : l) if (c.id == id) made = c;
+                if (made == null) err = "Created " + name + ", but it isn't in the player's list. Look on its EQ screen.";
+            } catch (Exception e) {
+                String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                err = added ? "Made an empty config " + name + " but couldn't save the bands (" + why + "). "
+                        + "Delete it on the player's EQ screen, then try again."
+                    : "Couldn't create the config: " + why;
+            }
+            final EqConfigs.Config c = made;
+            final String er = err;
+            ui.post(() -> {
+                if (er != null) { view.done("Couldn't finish", java.util.Collections.singletonList(er)); return; }
+                view.checkName = c.name;
+                prefs().edit().putString("check_name", c.name).apply();
+                view.madeHere = true; view.madeAt = now("HH:mm"); view.selectId = c.id;   // L3 + L2
+                view.checking = false; view.checkError = null; view.checkPick = null;
+                view.checkReadAt = now("HH:mm");
+                view.report = Check.compare(r, c);
+                view.go(EqView.Screen.CHECK);
+                List<String> lines = new ArrayList<>();
+                lines.add(c.name + " is on this player.");
+                lines.add(view.report.allMatch() ? "Checked: everything matches." : "Checked: " + view.report.headline().toLowerCase(Locale.US) + ", see the list.");
+                lines.add("");
+                lines.add("Next: Configure output EQ › your output › pick " + c.name + ".");
+                view.done("Done!", lines);
+            });
+        });
+    }
+
+    // ================================================================ 1.0.2 Import (ImportSources + EqWrite)
+
+    @Override public void findPlayers() {
+        view.searching = true;
+        view.invalidate();
+        background("find", () -> {
+            List<ImportSources.Source> found = ImportSources.findPlayers(PhoneLink.homeAddress());
+            ui.post(() -> {
+                view.searching = false;
+                view.players = found;
+                if (!found.isEmpty()) prefs().edit().putString("import_players", ImportSources.remember(found)).apply();   // remember
+                view.invalidate();
+            });
+        });
+    }
+
+    @Override public List<ImportSources.Source> rememberedPlayers() {
+        return ImportSources.remembered(prefs().getString("import_players", null));
+    }
+
+    @Override public void typeAddress() {
+        String last = prefs().getString("import_host", null);
+        String self = PhoneLink.homeAddress();
+        String start = last != null ? last : self != null ? self.substring(0, self.lastIndexOf('.') + 1) : "192.168.1.";
+        askText("Another player's address", "The other Eversolo's address on your network, e.g. 192.168.1.236 "
+                + "(Settings › Network on that player).", start, "Read", h -> {
+                if (!ImportSources.validHost(h)) { view.toast("That isn't an address like 192.168.1.236.", 5000); return; }
+                prefs().edit().putString("import_host", h.trim()).apply();
+                background("typed", () -> {
+                    ImportSources.Source s = ImportSources.player(h);
+                    ui.post(() -> {
+                        List<ImportSources.Source> l = view.players == null ? new ArrayList<>() : new ArrayList<>(view.players);
+                        l.removeIf(x -> s.host.equals(x.host));
+                        l.add(0, s);
+                        view.players = l;
+                        prefs().edit().putString("import_players", ImportSources.remember(l)).apply();   // remember
+                        view.pickSource(s);
+                    });
+                });
+            });
+    }
+
+    private static final int FILES_REQUEST = 21;
+    private static final String READ = android.Manifest.permission.READ_EXTERNAL_STORAGE;
+
+    @Override public void readFiles() {
+        if (checkSelfPermission(READ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{READ}, FILES_REQUEST);
+            return;
+        }
+        view.filesReading = true;
+        view.invalidate();
+        background("files", () -> {
+            File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            List<ImportSources.Item> l = ImportSources.fileItems(dl);
+            ui.post(() -> view.showFiles(l));
+        });
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code != FILES_REQUEST) return;
+        if (checkSelfPermission(READ) == android.content.pm.PackageManager.PERMISSION_GRANTED) readFiles();
+        else view.toast("Without file access EverEQ can't read the export files. Copying from another player still works.", 7000);
+    }
+
+    @Override public void readSource(ImportSources.Source s) {
+        background("source", () -> {
+            List<ImportSources.Item> l = null;
+            String err = null;
+            try {
+                String text = s.host != null ? new EqApi(s.host).get(EqApi.CONFIG_LIST) : ImportSources.read(s.file);
+                if (text == null) err = "Couldn't read " + s.label + ".";
+                else l = ImportSources.items(text);
+            } catch (Exception e) {
+                err = "Couldn't reach " + s.label + " (" + e.getClass().getSimpleName() + "). Is it on, on the same network?";
+            }
+            final List<ImportSources.Item> items = l;
+            final String er = err;
+            ui.post(() -> view.setItems(s, items, er));
+        });
+    }
+
+    @Override public void importItem(ImportSources.Item item, String from) {
+        background("names", () -> {
+            List<String> names = new ArrayList<>();
+            String err = null;
+            try {
+                List<EqConfigs.Config> l = EqConfigs.parse(api.get(EqApi.CONFIG_LIST));
+                if (l == null) err = "This player's reply wasn't an EQ config list.";
+                else for (EqConfigs.Config c : l) names.add(c.name);
+            } catch (Exception e) {
+                err = "This player didn't answer (" + e.getClass().getSimpleName() + ").";
+            }
+            final String er = err;
+            ui.post(() -> {
+                if (er != null) view.toast(er, 6000);
+                else askImportName(item, from, names, EqWrite.freeName(item.parsed.name, names));
+            });
+        });
+    }
+
+    private void askImportName(ImportSources.Item item, String from, List<String> names, String text) {
+        askText("Import " + item.parsed.name, "Copies \"" + item.parsed.name + "\" from " + from + " into a NEW EQ config on this "
+                + "player. Your other configs are not changed.\n\nName it (keep the suggestion or type your own):",
+            text, "Import", n -> {
+                String problem = EqWrite.nameProblem(n, names);
+                if (problem != null) { view.toast(problem, 5000); askImportName(item, from, names, n); return; }
+                doImport(item, from, n);
+            });
+    }
+
+    /** Add a blank config here, pour the original into it, read it back and compare. Then home, with it selected. */
+    private void doImport(ImportSources.Item item, String from, String name) {
+        view.busy("Importing", "Copying " + name + " from " + from + "…");
+        background("import", () -> {
+            boolean added = false;
+            int id = -1;
+            EqWrite.Copy cp = null;
+            List<String> diffs = null;
+            String err = null;
+            try {
+                EqWrite w = new EqWrite("127.0.0.1");
+                JSONObject blank = w.add(name);
+                added = true;
+                id = blank.getInt("id");
+                cp = EqWrite.copy(blank, item.raw);
+                w.save(cp.config);
+                JSONObject back = null;
+                for (ImportSources.Item it : ImportSources.items(api.get(EqApi.CONFIG_LIST)))
+                    if (it.parsed.id == id) back = it.raw;
+                if (back == null) err = "Imported " + name + ", but it isn't in this player's list. Look on its EQ screen.";
+                else diffs = EqWrite.compareCopy(cp.config, back);
+            } catch (Exception e) {
+                String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                err = added ? "Made an empty config " + name + " but couldn't copy the settings (" + why + "). "
+                        + "Delete it on the player's EQ screen, then try again."
+                    : "Couldn't import: " + why;
+            }
+            final String er = err;
+            final int newId = id;
+            final EqWrite.Copy c = cp;
+            final List<String> d = diffs;
+            ui.post(() -> {
+                if (er != null) { view.done("Couldn't finish", java.util.Collections.singletonList(er)); return; }
+                List<String> lines = new ArrayList<>();
+                lines.add(name + " is on this player, copied from " + from + ".");
+                if (d.isEmpty()) lines.add("Everything matches the original: the bands on both rows, EQ GAIN and the switches.");
+                else {
+                    lines.add("# Differs from the original");
+                    for (int i = 0; i < Math.min(8, d.size()); i++) lines.add("• " + d.get(i));
+                    if (d.size() > 8) lines.add("• … and " + (d.size() - 8) + " more");
+                }
+                for (String n : c.notes) lines.add("• " + n);
+                lines.add("");
+                lines.add("Next: Configure output EQ › your output › pick " + name + ".");
+                view.selectId = newId;
+                view.go(EqView.Screen.CONFIGS);
+                view.done("Done!", lines);
+            });
+        });
+    }
+
     // ================================================================ saving (Download/EverEQ only)
 
     @Override public void saveResult() {
@@ -269,7 +542,7 @@ public class MainActivity extends Activity implements EqView.Actions {
             .append(", ").append(r.perEar ? "each ear its own curve" : "both ears averaged").append("\n");
         t.append("EQ GAIN: START ").append(Guide.plain(r.start)).append(" dB, clip-safe ").append(Guide.plain(r.clipSafe)).append(" dB\n\n");
         int i = 1;
-        for (String s : Guide.steps(r)) t.append(i++).append(". ").append(s).append('\n');
+        for (String s : Guide.steps(r)) if (!s.startsWith("Scan the code")) t.append(i++).append(". ").append(s).append('\n');   // no QR in a text file
         t.append('\n').append(Guide.qrText(r)).append('\n');
         background("save", () -> {
             String msg;
@@ -348,6 +621,22 @@ public class MainActivity extends Activity implements EqView.Actions {
     }
 
     @Override public void finishApp() { finish(); }
+
+    /** What the player reported, kept for the feedback link (null until read). */
+    private String fbModel, fbDisModel, fbFirmware;
+
+    /** 1.0.2: Settings > Send feedback. A QR to EverEQ's own form, pre-filled; nothing is sent from the player. */
+    @Override public void feedback(EqView.Screen from) {
+        String details = FeedbackLink.details(BuildConfig.VERSION_NAME, fbModel, fbDisModel,
+            android.os.Build.VERSION.RELEASE, from == null ? null : from.label, prefs().getString("upd_diag", null));
+        String url = FeedbackLink.url(FeedbackLink.modelChoice(fbDisModel, fbModel), fbFirmware, details);
+        view.showQr("Send feedback",
+            "Found a bug, have an idea, or tried EverEQ on your Eversolo? Scan the code with your phone to open the "
+            + "feedback form. No account needed, and I read every one.\n\n"
+            + "Your model and EverEQ version are filled in for you. Nothing is sent from the player, and your "
+            + "audiogram never goes in the form.",
+            url);
+    }
 
     // ================================================================ update check (EverSignal's, unchanged in behaviour)
 
@@ -513,6 +802,8 @@ public class MainActivity extends Activity implements EqView.Actions {
     }
 
     private void finishDownload(String state, String detail) {
+        String v = prefs().getString("upd_version", null);   // one short line for the feedback form
+        if (v != null) prefs().edit().putString("upd_diag", DownloadStatus.diag(v, state, 0)).apply();
         downloadState = state;
         downloadDetail = detail;
         if ("failed".equals(state)) downloadState = null;   // a tap tries again

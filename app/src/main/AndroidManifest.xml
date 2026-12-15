@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Install a downloaded EverEQ update from the pill. Android asks the owner once; nothing installs without their tap. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 1.0.2 Import from a file: read EverEQ exports someone put in Download (asked only on "Files in Download").
+         targetSdk 29 + requestLegacyExternalStorage, the same as EverSignal on the Eversolo. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <!-- No storage permission: EverEQ writes only its own files, through MediaStore, into Download/EverEQ. -->
     <!-- Android 11+ hides other apps unless asked; EverEQ only looks for EverSignal (the HOT check). -->
     <queries>
@@ -11,6 +14,7 @@
     </queries>
 
     <application
+        android:requestLegacyExternalStorage="true"
         android:label="EverEQ"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"

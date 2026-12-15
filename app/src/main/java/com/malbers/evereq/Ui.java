@@ -274,6 +274,23 @@ final class Ui {
     }
 
     /** The "EVEREQ" tag and the screen title, top left; returns where the title ends. */
+    /** 1.0.2 (L1): every screen but the config list: a "Configs" home button (house icon) where the EVEREQ tag sits. */
+    float header(String title, Runnable home) {
+        if (home == null) return header(title);
+        float tw = measure("Configs", 14, h600) + 50;
+        roundRect(20, 17, tw, 34, 17, TAG_BG);
+        float hx = 33, hy = 25;
+        line(hx, hy + 8, hx + 8, hy, LIGHT, 2);
+        line(hx + 8, hy, hx + 16, hy + 8, LIGHT, 2);
+        line(hx + 3, hy + 7, hx + 3, hy + 17, LIGHT, 2);
+        line(hx + 13, hy + 7, hx + 13, hy + 17, LIGHT, 2);
+        line(hx + 3, hy + 17, hx + 13, hy + 17, LIGHT, 2);
+        text("Configs", hx + 24, 39, 14, h600, LIGHT, 100);
+        hit(20, 11, tw, 46, "home", home);
+        text(title, 20 + tw + 12, 43, 26, h600, LIGHT, 480);
+        return 20 + tw + 12 + measure(title, 26, h600);
+    }
+
     float header(String title) {
         float tw = labelWidth("EVEREQ") + 24;
         roundRect(20, 20, tw, 28, 14, TAG_BG);

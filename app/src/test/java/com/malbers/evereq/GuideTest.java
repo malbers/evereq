@@ -43,10 +43,11 @@ public class GuideTest {
     @Test public void stepsNameTheConfigAndTheGain() {
         Audiogram.Result r = Audiogram.perEar(LEFT, RIGHT, 50, 10, 3);
         assertEquals("Audiogram 50%", Guide.configName(r));
-        assertEquals(5, Guide.steps(r).size());
-        assertTrue(Guide.steps(r).get(0).contains("Audiogram 50%"));
-        assertTrue(Guide.steps(r).get(2).contains("−6.0 dB"));
-        assertTrue(Guide.steps(r).get(1).contains("Independent EQ on"));
-        assertTrue(Guide.steps(Audiogram.average(LEFT, RIGHT, 50, 10, 3)).get(1).contains("off"));
+        assertEquals(6, Guide.steps(r).size());
+        assertTrue(Guide.steps(r).get(0).startsWith("Scan the code"));   // 1.0.2: the QR first
+        assertTrue(Guide.steps(r).get(1).contains("Audiogram 50%"));
+        assertTrue(Guide.steps(r).get(3).contains("−6.0 dB"));
+        assertTrue(Guide.steps(r).get(2).contains("Independent EQ on"));
+        assertTrue(Guide.steps(Audiogram.average(LEFT, RIGHT, 50, 10, 3)).get(2).contains("off"));
     }
 }

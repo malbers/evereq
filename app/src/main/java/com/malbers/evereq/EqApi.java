@@ -7,9 +7,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The player's local API (port 9529), READ-ONLY BY CONSTRUCTION. Every call EverEQ makes to the player is here,
- * and only a plain get* route can be sent: names like add / save / delete / reset / set / import are refused
- * before any connection is opened. v1 never creates or changes anything on the player.
+ * The player's local API (port 9529), READ-ONLY BY CONSTRUCTION. Every read EverEQ makes is here, and only a
+ * plain get* route can be sent: names like add / save / delete / reset / set / import are refused before any
+ * connection is opened. 1.0.2: the one exception, creating a NEW config, lives apart in {@link EqWrite}, which can
+ * send exactly two routes (add, save) and nothing else.
  */
 public final class EqApi {
     public static final int PORT = 9529;
@@ -39,7 +40,7 @@ public final class EqApi {
         return fetch("http://" + host + ":" + PORT + "/" + MODEL);
     }
 
-    private static String fetch(String url) throws Exception {
+    static String fetch(String url) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod("GET");
         c.setConnectTimeout(3000);
