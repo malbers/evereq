@@ -158,16 +158,50 @@ Get **EverEQ-1.0.2.apk** from the [latest release](https://github.com/malbers/ev
 
 ## How to Install
 
-An `.apk` file is an Android app, and the Eversolo runs Android underneath, so it can install apps that aren't in its app store. It takes a couple of minutes and you only do it once. It's the same as installing EverSignal, and [EverSignal's install guide](https://github.com/malbers/eversignal#how-to-install) has pictures for every step.
+**What you're doing:** an `.apk` file is an Android app. The Eversolo runs Android underneath, so it can install apps that aren't in its app store, usually called "sideloading". It takes a couple of minutes and you only do it once. (Some pictures below show my other app, EverSignal: EverEQ installs exactly the same way.)
 
-**The quickest way, from a USB thumb drive:**
+**For Options B and C:** your computer and the Eversolo must be on the same home network.
 
-1. Copy `EverEQ-1.0.2.apk` onto a USB thumb drive and plug it into a USB port on the back of the Eversolo.
-2. Open the **Files** app, pick the USB drive on the left, and go to the APK.
-3. Tap the file, then **Install**. If it asks to allow installs from unknown sources, turn that on for Files.
-4. Find **EverEQ** in the **Apps** tab.
+### Option A: from a USB thumb drive
 
-**Over your network:** on the Eversolo, **Settings › Network Settings › Transfer** shows a web address ending in `:9587`. Open it on your computer, click **Upload Apk** and pick the file. It installs by itself.
+No network needed.
+
+1. **Copy `EverEQ-1.0.2.apk` onto a USB thumb drive** (FAT32, exFAT or NTFS, which covers almost any drive).
+2. **Plug it into a USB port on the back of the Eversolo.**
+3. **Open the Files app**, pick the USB drive in the list on the left, and go to the folder with the APK.
+4. **Tap the `EverEQ-1.0.2.apk` file, then Install.** If it asks to allow installs from unknown sources, turn that on for Files.
+5. **Tap Done**, then find **EverEQ** in the **Apps** tab.
+
+### Option B: the Eversolo's upload page
+
+1. **Find the Eversolo's address.** On the Eversolo, go to **Settings > Network Settings > Transfer**. Under **Method 1** it shows a web address that starts with `http://` and ends in `:9587`.
+
+   ![Eversolo Transfer screen, Method 1](docs/install/1-transfer-screen.jpg)
+
+2. **Open that address on your computer** in any browser, including the `:9587` at the end. The Eversolo's upload page opens. Click **Upload Apk** at the right.
+
+   ![Eversolo web upload page with the Upload Apk button](docs/install/2-upload-page.jpg)
+
+3. **Send the app.** Click **Select APK File** and choose the `EverEQ-1.0.2.apk` file from your Downloads folder. It uploads and installs by itself.
+
+   ![Select APK File](docs/install/3-select-apk.jpg)
+
+4. **Find it on the Eversolo** in the **Apps** tab on the home screen.
+
+   ![The Eversolo Apps tab, here with EverSignal circled: EverEQ shows up the same way](docs/install/4-apps-tab.jpg)
+
+### Option C: copy it over the network, then tap to install
+
+1. On the same **Transfer** screen, **Method 2** shows a network share address for Windows (starts with `\\`) and Mac (starts with `smb://`).
+2. Open it on your computer: in Windows File Explorer type the `\\` address in the address bar; on a Mac use **Go > Connect to Server** with the `smb://` address (choose **Guest** if asked).
+3. Copy the APK into any folder on the Eversolo, for example `Download` on the SSD.
+4. On the Eversolo, open the **Files** app, go to that folder and tap the `EverEQ-1.0.2.apk` file. Tap **Install**.
+
+   ![Install prompt in the Eversolo Files app, shown here for EverSignal](docs/install/smb-1-install.jpg)
+
+5. **Tap Open** to start it now, or **Done** and find it later in the **Apps** tab.
+
+   ![App installed prompt, shown here for EverSignal](docs/install/smb-2-installed.jpg)
 
 ### Is this file really from me?
 
