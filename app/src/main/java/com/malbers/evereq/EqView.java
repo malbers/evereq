@@ -29,6 +29,8 @@ final class EqView extends View {
         void checkUpdates();
         void toggleBeta();
         void finishApp();
+        /** 1.0.2: Settings > Send feedback (the screen Settings was opened from goes in the details). */
+        void feedback(Screen from);
         /** B8 + B9: the activity remembers the screen and runs the phone link while S4 is up. */
         void screenChanged(Screen s);
     }
@@ -37,7 +39,11 @@ final class EqView extends View {
     String phoneUrl;
     boolean phoneStarting;
 
-    enum Screen { CONFIGS, AUDIOGRAM, RESULT, GUIDE, CHECK, SETTINGS }
+    enum Screen {
+        CONFIGS("Configs"), AUDIOGRAM("Audiogram"), RESULT("Calculate"), GUIDE("Guide"), CHECK("Check"), SETTINGS("Settings");
+        final String label;
+        Screen(String label) { this.label = label; }
+    }
 
     static final String DISCLAIMER = "Not a hearing aid or medical advice. Start at a low volume.";
 
@@ -559,13 +565,18 @@ final class EqView extends View {
         float rx = x + tw + 16, rw = u.W - 20 - rx, bw = (rw - 12) / 2;
         u.roundRect(rx, y, bw, 78, 12, Ui.PANEL_HI);
         u.strokeRect(rx + 1, y + 1, bw - 2, 76, 12, Ui.ACCENT, 2);
-        u.label("EQ GAIN · START", rx + 14, y + 22, Ui.ACCENT);
-        u.text(Check.db(r.start), rx + 14, y + 52, 28, u.m500, Ui.LIGHT, bw - 28);
+        String startLabel = u.labelWidth("EQ GAIN · START HERE") <= bw - 28 ? "EQ GAIN · START HERE" : "START HERE";   // 1.0.2
+        u.label(startLabel, rx + 14, y + 22, Ui.ACCENT);
+        u.text(Check.db(r.start), rx + 14, y + 52, 28, u.m500, Ui.LIGHT, bw - 28 - 30);
         u.fitText(r.perEar ? "Both rows · as loud as EQ off" : "As loud as EQ off", rx + 14, y + 70, 13, u.h400, Ui.BODY, bw - 28);   // B5
+        infoBadge(rx + bw - 24, y + 43);
+        u.hit(rx, y, bw, 78, "gain:start", this::explainStart);
         u.panel(rx + bw + 12, y, bw, 78);
         u.label("CLIP-SAFE", rx + bw + 26, y + 22, Ui.ACCENT);
-        u.text(Check.db(r.clipSafe), rx + bw + 26, y + 52, 28, u.m500, Ui.MID, bw - 28);
+        u.text(Check.db(r.clipSafe), rx + bw + 26, y + 52, 28, u.m500, Ui.MID, bw - 28 - 30);
         u.text("Never clips, plays quieter.", rx + bw + 26, y + 70, 13, u.h400, Ui.SUB, bw - 28);
+        infoBadge(rx + 2 * bw + 12 - 24, y + 43);
+        u.hit(rx + bw + 12, y, bw, 78, "gain:safe", this::explainClipSafe);
 
         float cy = y + 90, ch = 348 - 90;
         u.panel(rx, cy, rw, ch);
@@ -573,11 +584,53 @@ final class EqView extends View {
         curves(rx + 14, cy + 32, rw - 28, ch - 32 - 86, r.left, r.perEar ? r.right : null);
         float ty = cy + ch - 62;
         u.text("Next: the HOT check.", rx + 14, ty + 14, 14, u.h700, Ui.AMBER, rw - 28);
-        u.para("Play your most bass-heavy track loud with EverSignal's Level page open. HOT lights? Take 1 dB more off.",
-            rx + 14, ty + 18, 14, u.h400, Ui.BODY, rw - 28, 19);
+        u.para("Play your most bass-heavy track loud with EverSignal's Level page open. HOT lights? Take 1 dB more off. "
+            + "Too quiet? Tap START HERE.", rx + 14, ty + 18, 14, u.h400, Ui.BODY, rw - 28, 19);
         footer("Your numbers stay on this player.", new String[]{"Back", "Save to Download", "Guide me"},
             new String[]{"back", "save", "primary"},
             new Runnable[]{() -> go(Screen.AUDIOGRAM), a::saveResult, () -> go(Screen.GUIDE)});
+    }
+
+    /** 1.0.2: a small "?" that says the tile opens an explainer (the whole tile is the tap target). */
+    private void infoBadge(float cx, float cy) {
+        u.circle(cx, cy, 11, Ui.PANEL, Ui.MID, 1.5f);
+        u.centered("?", cx - 11, cy - 11, 22, 22, 14, u.h600, Ui.LIGHT);
+    }
+
+    /** 1.0.2 (Michael): make clear EQ GAIN can be raised, evenly on both rows, when it plays too quiet. */
+    private void explainStart() {
+        Audiogram.Result r = result;
+        String rows = r.perEar ? " on both rows" : "";
+        List<String> l = new ArrayList<>();
+        l.add("# What EQ GAIN does");
+        l.add("It turns the whole EQ up or down" + (r.perEar ? ", the same on both rows" : "") + ". It doesn't change the "
+            + "shape, only how loud it plays.");
+        l.add("# Why it starts below 0");
+        l.add("Your EQ boosts the bands you hear less, and boosts can clip (HOT lights). START (" + Check.db(r.start)
+            + ") takes off enough to play about as loud as with the EQ off. It's a starting point, not a rule.");
+        l.add("# Too quiet? Play with it");
+        l.add("• Raise EQ GAIN" + rows + ", 1 dB at a time." + (r.perEar ? " Always the same on both rows, or the balance "
+            + "between your ears shifts." : ""));
+        l.add("• After each step, play your most bass-heavy track loud with EverSignal's Level page open. HOT lights? "
+            + "Go back down 1 dB.");
+        l.add("• Keep it at 0 dB or below. Or simply turn up the player's volume: that never clips.");
+        l.add("# Too loud, or HOT?");
+        l.add("• Take EQ GAIN down 1 dB" + rows + " and check again. Clip-safe (" + Check.db(r.clipSafe) + ") never clips.");
+        showNotes("EQ GAIN: start here, then adjust", l, null, null);
+    }
+
+    private void explainClipSafe() {
+        Audiogram.Result r = result;
+        String rows = r.perEar ? " on both rows" : "";
+        List<String> l = new ArrayList<>();
+        l.add("Clip-safe (" + Check.db(r.clipSafe) + ") takes off the EQ's biggest boost plus 1 dB, so even the loudest "
+            + "track can't clip.");
+        l.add("The catch: it plays quieter than START (" + Check.db(r.start) + ").");
+        l.add("# Anywhere in between is fine");
+        l.add("• Move EQ GAIN" + rows + " by the same amount, 1 dB at a time, until it's loud enough.");
+        l.add("• After each step, the HOT check: your most bass-heavy track, loud, EverSignal's Level page open.");
+        l.add("• Keep it at 0 dB or below.");
+        showNotes("Clip-safe: never clips", l, null, null);
     }
 
     private static String mark(Audiogram.Result r, String ear, double fc) {
@@ -729,28 +782,35 @@ final class EqView extends View {
         float x = 20, w = u.W - 40, y = 64;
         String st = checkStatus != null && System.currentTimeMillis() < checkStatusUntil ? checkStatus : null;
         settingRow(x, y, w, "Updates", "Checks GitHub at most once a day when you open EverEQ. Nothing else is sent.");
-        u.button(st != null ? st : "Check for updates", x + w - 16 - u.buttonWidth(st != null ? st : "Check for updates"), y + 10, false, "chk", a::checkUpdates);
-        y += 76;
+        u.button(st != null ? st : "Check for updates", x + w - 16 - u.buttonWidth(st != null ? st : "Check for updates"), y + 8, false, "chk", a::checkUpdates);
+        y += ROW_STEP;
         settingRow(x, y, w, "Beta updates", beta ? "On: also offers test builds before they're released. Expect rough edges."
             : "Off: only full releases.");
-        drawSwitch(x + w - 16 - 52, y + 16, beta);
-        y += 76;
+        drawSwitch(x + w - 16 - 52, y + 14, beta);
+        y += ROW_STEP;
         settingRow(x, y, w, "Release notes", "What's new in each version of EverEQ.");
-        u.button("Release notes", x + w - 16 - u.buttonWidth("Release notes"), y + 10, false, "notes",
+        u.button("Release notes", x + w - 16 - u.buttonWidth("Release notes"), y + 8, false, "notes",
             () -> showNotes("EverEQ release notes", ReleaseNotes.all(), null, null));
-        y += 76;
-        u.panel(x, y, w, 112);
-        u.text("About", x + 16, y + 28, 17, u.h600, Ui.LIGHT, w - 32);
-        u.para(DISCLAIMER + " EverEQ never changes anything on your player: you enter the EQ yourself, and it reads it back. "
-            + "Your audiogram stays on this player. Made by Michael Albers, youtube.com/@malbers. Not made by or affiliated with Eversolo.",
-            x + 16, y + 34, 14, u.h400, Ui.BODY, w - 32, 19);
+        y += ROW_STEP;
+        settingRow(x, y, w, "Feedback", "A bug, an idea, or it works on your model? Scan a code to tell me.");   // 1.0.2
+        u.button("Send feedback", x + w - 16 - u.buttonWidth("Send feedback"), y + 8, false, "feedback",
+            () -> a.feedback(settingsFrom));
+        y += ROW_STEP;
+        u.panel(x, y, w, 76);
+        u.text("About", x + 16, y + 24, 16, u.h600, Ui.LIGHT, w - 32);
+        u.para(DISCLAIMER + " EverEQ never changes anything on your player: you enter the EQ, it reads it back. "
+            + "Your audiogram stays on this player. By Michael Albers, youtube.com/@malbers. Not affiliated with Eversolo.",
+            x + 16, y + 28, 13, u.h400, Ui.BODY, w - 32, 18);
         footer("", new String[]{"Back"}, new String[]{"primary"}, new Runnable[]{() -> go(settingsFrom)});
     }
 
+    /** 1.0.2: rows 60 tall, 68 apart (were 64 / 76), to fit a fourth row (Feedback) above the footer. */
+    private static final float ROW_H = 60, ROW_STEP = 68;
+
     private void settingRow(float x, float y, float w, String title, String desc) {
-        u.panel(x, y, w, 64);
-        u.text(title, x + 16, y + 27, 17, u.h600, Ui.LIGHT, 300);
-        u.fitText(desc, x + 16, y + 50, 14, u.h400, Ui.SUB, w - 32 - 220);
+        u.panel(x, y, w, ROW_H);
+        u.text(title, x + 16, y + 25, 17, u.h600, Ui.LIGHT, 300);
+        u.fitText(desc, x + 16, y + 47, 14, u.h400, Ui.SUB, w - 32 - 220);
     }
 
     /** Switch: track 52 x 32, knob 26 inset 3 (EverSignal). Tap target 44 tall. */

@@ -181,7 +181,8 @@ public class MainActivity extends Activity implements EqView.Actions {
                 if (m == null || m.isEmpty()) m = find(j, "model");
                 String fw = find(j, "firmware");
                 String t = (m == null ? "Eversolo" : m) + (fw == null || fw.isEmpty() ? "" : " · fw " + fw);
-                ui.post(() -> { view.model = t; view.invalidate(); });
+                final String raw = find(j, "model"), dis = find(j, "disModel");
+                ui.post(() -> { view.model = t; fbModel = raw; fbDisModel = dis; fbFirmware = fw; view.invalidate(); });
             } catch (Exception ignored) { }
         });
     }
@@ -349,6 +350,22 @@ public class MainActivity extends Activity implements EqView.Actions {
 
     @Override public void finishApp() { finish(); }
 
+    /** What the player reported, kept for the feedback link (null until read). */
+    private String fbModel, fbDisModel, fbFirmware;
+
+    /** 1.0.2: Settings > Send feedback. A QR to EverEQ's own form, pre-filled; nothing is sent from the player. */
+    @Override public void feedback(EqView.Screen from) {
+        String details = FeedbackLink.details(BuildConfig.VERSION_NAME, fbModel, fbDisModel,
+            android.os.Build.VERSION.RELEASE, from == null ? null : from.label, prefs().getString("upd_diag", null));
+        String url = FeedbackLink.url(FeedbackLink.modelChoice(fbDisModel, fbModel), fbFirmware, details);
+        view.showQr("Send feedback",
+            "Found a bug, have an idea, or tried EverEQ on your Eversolo? Scan the code with your phone to open the "
+            + "feedback form. No account needed, and I read every one.\n\n"
+            + "Your model and EverEQ version are filled in for you. Nothing is sent from the player, and your "
+            + "audiogram never goes in the form.",
+            url);
+    }
+
     // ================================================================ update check (EverSignal's, unchanged in behaviour)
 
     private long downloadId = -1;
@@ -513,6 +530,8 @@ public class MainActivity extends Activity implements EqView.Actions {
     }
 
     private void finishDownload(String state, String detail) {
+        String v = prefs().getString("upd_version", null);   // one short line for the feedback form
+        if (v != null) prefs().edit().putString("upd_diag", DownloadStatus.diag(v, state, 0)).apply();
         downloadState = state;
         downloadDetail = detail;
         if ("failed".equals(state)) downloadState = null;   // a tap tries again

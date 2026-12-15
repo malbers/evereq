@@ -19,6 +19,9 @@ public final class ReleaseNotes {
      * last initial. The GitHub release page carries the same bullet text.
      */
     static final String[][] NOTES = {
+        {"1.0.2", "2026-12-15",
+            "Too quiet? Now it tells you what to do! Tap START HERE (or Clip-safe) on the calculated EQ for what EQ GAIN does and how to raise it: the same on both rows, 1 dB at a time, with a HOT check after each step.",
+            "Send feedback from Settings! Scan a code with your phone to open EverEQ's own feedback form, with your model and version filled in. Nothing is sent from the player, and your audiogram never goes in it."},
         {"1.0.1", "2026-12-14",
             "EQ from your audiogram! Type your hearing test into EverEQ with the remote, left and right ear, all nine points from 250 Hz to 8 kHz (1.5, 3 and 6 kHz included). It works out a Parametric EQ for your Eversolo on its own band frequencies, so you only type gain and Q, with the bands solved together to fit every point: gentle (50%) or full (100%), a little bass lift, and a safe starting EQ GAIN.",
             "Enter it with your phone beside you! EverEQ lists the steps for the Eversolo EQ screen, and a QR code opens the band list on your phone, so you can type them in while the Eversolo shows its own screen. The list comes straight from the player over your home network, only while the steps are up. Nothing goes to the internet.",
