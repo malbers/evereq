@@ -380,10 +380,14 @@ public class MainActivity extends Activity implements EqView.Actions {
             ui.post(() -> {
                 view.searching = false;
                 view.players = found;
-                if (view.src == null && found.size() == 1) view.pickSource(found.get(0));   // the usual two-player home
+                if (!found.isEmpty()) prefs().edit().putString("import_players", ImportSources.remember(found)).apply();   // remember
                 view.invalidate();
             });
         });
+    }
+
+    @Override public List<ImportSources.Source> rememberedPlayers() {
+        return ImportSources.remembered(prefs().getString("import_players", null));
     }
 
     @Override public void typeAddress() {
@@ -401,6 +405,7 @@ public class MainActivity extends Activity implements EqView.Actions {
                         l.removeIf(x -> s.host.equals(x.host));
                         l.add(0, s);
                         view.players = l;
+                        prefs().edit().putString("import_players", ImportSources.remember(l)).apply();   // remember
                         view.pickSource(s);
                     });
                 });

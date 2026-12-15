@@ -23,7 +23,7 @@ public final class ReleaseNotes {
     static final String[][] NOTES = {
         {"1.0.2", "2026-12-15",
             "Put on player! EverEQ now makes the EQ config on your Eversolo for you. Keep the suggested name or type your own, and it checks every band after.",
-            "Copy EQ between players! Two Eversolos at home? Import a config straight from the other one on your network, or from an export file in Download.",
+            "Import and export EQ! Save each config as its own file and import it on any Eversolo. Have two? Copy straight from the other one on your network.",
             "Home in one tap! The Configs button top left takes you back to your list from any screen, freshly read from the player.",
             "Too quiet? Tap START HERE on the calculated EQ to see how to raise EQ GAIN safely, the same on both rows.",
             "Send feedback! In Settings, scan the code with your phone to open EverEQ's own form. Your model and version are filled in."},

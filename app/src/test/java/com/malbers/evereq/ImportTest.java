@@ -171,4 +171,17 @@ public class ImportTest {
         assertEquals("Beta5 2026-12-15.json", l.get(0).file);
         assertEquals("My Tune 2026-12-14.json", l.get(1).file);
     }
+
+    @Test public void playersAreRememberedWithoutTheNetwork() {
+        List<ImportSources.Source> in = Arrays.asList(
+            new ImportSources.Source("DMP-A6 · 192.168.1.236", "192.168.1.236", null),
+            new ImportSources.Source("DMP-A8 · 192.168.1.40", "192.168.1.40", null));
+        List<ImportSources.Source> back = ImportSources.remembered(ImportSources.remember(in));
+        assertEquals(2, back.size());
+        assertEquals("192.168.1.236", back.get(0).host);
+        assertEquals("DMP-A6 · 192.168.1.236", back.get(0).label);
+        assertTrue(ImportSources.remembered(null).isEmpty());
+        assertTrue(ImportSources.remembered("garbage").isEmpty());
+        assertTrue(ImportSources.remembered("not a host!\tx").isEmpty());
+    }
 }

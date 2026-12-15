@@ -26,6 +26,8 @@ final class EqView extends View {
         void putOnPlayer();
         /** 1.0.2 Import (I2): look for other players on the network; or take an address typed in. */
         void findPlayers();
+        /** beta.1-6: the players found or typed before, from this player's own storage (no network). */
+        List<ImportSources.Source> rememberedPlayers();
         void typeAddress();
         /** 1.0.2 Import (I1): the export files in Download (asks for file access the first time). */
         void readFiles();
@@ -843,8 +845,11 @@ final class EqView extends View {
 
     private void openImport() {
         itemSel = -1; itemFirst = 0;
-        go(Screen.IMPORT);
-        if (players == null && !searching) a.findPlayers();
+        go(Screen.IMPORT);   // beta.1-6: no network search until asked (most owners have one Eversolo)
+        if (players == null) {   // ...but the ones found before are remembered
+            List<ImportSources.Source> r = a.rememberedPlayers();
+            if (!r.isEmpty()) players = r;
+        }
     }
 
     void setItems(ImportSources.Source s, List<ImportSources.Item> list, String error) {
@@ -870,8 +875,15 @@ final class EqView extends View {
     private void drawImport() {
         head("Import an EQ config");
         float x = 20, w = 300, y = 64;
-        u.label("FROM ANOTHER PLAYER", x, y + 14, Ui.ACCENT);
+        // beta.1-6 (Michael): files first, another player second, export last
+        u.label("FROM A FILE", x, y + 14, Ui.ACCENT);
         float py = y + 26;
+        if (filesReading) u.text("Reading Download…", x, py + 24, 15, u.h500, Ui.BODY, w);
+        else u.pill(fileItems == null ? ImportSources.FILES_LABEL : ImportSources.FILES_LABEL + " (" + fileItems.size() + ")",
+            x, py, src == FILES, "files", a::readFiles);
+        py += 60;
+        u.label("FROM ANOTHER EVERSOLO", x, py + 14, Ui.ACCENT);
+        py += 26;
         if (searching) {
             u.text("Looking on your network…", x, py + 24, 15, u.h500, Ui.BODY, w);
             py += 40;
@@ -883,14 +895,9 @@ final class EqView extends View {
                 py += 44;
             }
         }
-        float pw = u.pill("Search again", x, py, false, "search", searching ? null : (Runnable) a::findPlayers);
+        float pw = u.pill(players == null ? "Find on network" : "Search again", x, py, false, "search",
+            searching ? null : (Runnable) a::findPlayers);
         u.pill("Type an address", x + pw + 8, py, false, "type", a::typeAddress);
-        py += 60;
-        u.label("FROM A FILE", x, py + 14, Ui.ACCENT);
-        py += 26;
-        if (filesReading) u.text("Reading Download…", x, py + 24, 15, u.h500, Ui.BODY, w);
-        else u.pill(fileItems == null ? ImportSources.FILES_LABEL : ImportSources.FILES_LABEL + " (" + fileItems.size() + ")",
-            x, py, src == FILES, "files", a::readFiles);
         py += 60;
         u.label("SAVE A COPY", x, py + 14, Ui.ACCENT);   // C5: export lives apart from import
         py += 26;
@@ -900,8 +907,8 @@ final class EqView extends View {
         u.panel(rx, y, rw, 348);
         if (src == null) {
             u.label("PICK A SOURCE", rx + 16, y + 26, Ui.ACCENT);
-            u.para("Another Eversolo on your network, or a file from Export all. EverEQ reads its EQ configs, you pick one, "
-                + "and it becomes a NEW config on this player. Nothing on the other player changes.",
+            u.para("An EverEQ export file in Download, or another Eversolo on your network. EverEQ reads its EQ configs, "
+                + "you pick one, and it becomes a NEW config on this player. Nothing else changes.",
                 rx + 16, y + 36, 15, u.h400, Ui.BODY, rw - 32, 21);
         } else {
             u.label(src.label.toUpperCase(java.util.Locale.US), rx + 16, y + 26, Ui.ACCENT);

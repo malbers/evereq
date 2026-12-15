@@ -185,6 +185,31 @@ final class ImportSources {
 
     static Source player(String host) { return new Source(label(host.trim()), host.trim(), null); }
 
+    /** Remembered players as one prefs string: "host\tlabel" per line. Max 4, newest first. */
+    static String remember(List<Source> players) {
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (Source s : players) {
+            if (s.host == null || n++ >= 4) continue;
+            if (b.length() > 0) b.append('\n');
+            b.append(s.host.replace('\t', ' ').replace('\n', ' ')).append('\t').append(s.label.replace('\t', ' ').replace('\n', ' '));
+        }
+        return b.toString();
+    }
+
+    /** Remembered players back, without touching the network. Empty when there are none. */
+    static List<Source> remembered(String saved) {
+        List<Source> out = new ArrayList<>();
+        if (saved == null || saved.isEmpty()) return out;
+        for (String line : saved.split("\n")) {
+            int t = line.indexOf('\t');
+            if (t <= 0) continue;
+            String host = line.substring(0, t).trim();
+            if (validHost(host)) out.add(new Source(line.substring(t + 1).trim(), host, null));
+        }
+        return out;
+    }
+
     private static String label(String host) {
         String m = null;
         try {
