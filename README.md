@@ -6,7 +6,7 @@
 
 # EverEQ: tune your Eversolo to your hearing
 
-**Your hearing test, turned into an EQ for your Eversolo.** A free Android app that runs right on your Eversolo streamer. Type in your audiogram with the remote, and EverEQ works out a Parametric EQ for it, walks you through entering it on the Eversolo's own EQ screen, then reads it back and tells you if every band landed.
+**Your hearing test, turned into an EQ for your Eversolo.** A free Android app that runs right on your Eversolo streamer. Tap in your audiogram on the player's screen (or from your phone or PC, by casting or PC control), and EverEQ works out a Parametric EQ for it, walks you through entering it on the Eversolo's own EQ screen, then reads it back and tells you if every band landed.
 
 > [!IMPORTANT]
 > **Not a hearing aid or medical advice. Start at a low volume.** EverEQ gives you a careful starting point, made from the standard "half-gain" rule. Adjust by ear.
@@ -14,12 +14,12 @@
 Had a hearing test? Then you have a chart that shows exactly which frequencies you hear less well than you used to. Your Eversolo has a proper 10-band Parametric EQ that can lift exactly those frequencies. **EverEQ connects the two.**
 
 - **Every EQ config on your player:** curves, EQ GAIN and what's switched on, left and right. **Export them all** to a file, since the Eversolo's own backup doesn't include EQ.
-- **Enter your audiogram with the remote:** left ✕ and right ○ ear, nine points from 250 Hz to 8 kHz (1.5, 3 and 6 kHz included), in 5 dB steps. Leave a point blank if it wasn't tested.
+- **Enter your audiogram on the player's screen:** left ✕ and right ○ ear, nine points from 250 Hz to 8 kHz (1.5, 3 and 6 kHz included), in 5 dB steps. Leave a point blank if it wasn't tested.
 - **Get your EQ:** gentle (50%) or full (100%), a little bass lift, each ear its own curve or both averaged. Every band stays at the Eversolo's own frequency, so you only type gain and Q.
 - **Follow along on your phone:** scan the QR code and the band list opens in your phone's browser, so it sits next to you while the Eversolo shows its EQ screen.
 - **Check it landed:** EverEQ reads the config back and compares every band on both rows, the EQ GAIN and the switches, and says in plain words what differs.
 
-**It never changes anything on your player.** EverEQ only reads. You enter the EQ yourself, on the Eversolo's own screen, and EverEQ checks your work.
+**It never changes or deletes your configs.** Pick **Put on player** and EverEQ creates a NEW config with your bands (you choose the name), then checks it. Or enter the EQ yourself on the Eversolo's own EQ screen, and EverEQ checks your work. Picking the config for an output, and deleting configs, stay with you on the Eversolo's EQ screen.
 
 [![Downloads to date](https://img.shields.io/github/downloads/malbers/evereq/total?label=downloads%20to%20date&color=2ea043)](https://github.com/malbers/evereq/releases)
 
@@ -45,7 +45,7 @@ Had a hearing test? Then you have a chart that shows exactly which frequencies y
 
 ## Why did I build this?
 
-The Eversolo's EQ can do exactly what a hearing test asks for. In practice almost nobody uses it that way, because getting from the chart to the settings is maths, and typing 20 bands in with a remote is where the mistakes creep in. A band set on the left row and not the right. A Q of 0.7 where it should be 1.4. You don't hear those mistakes as mistakes. You just decide the EQ doesn't work.
+The Eversolo's EQ can do exactly what a hearing test asks for. In practice almost nobody uses it that way, because getting from the chart to the settings is maths, and typing 20 bands in by hand is where the mistakes creep in. A band set on the left row and not the right. A Q of 0.7 where it should be 1.4. You don't hear those mistakes as mistakes. You just decide the EQ doesn't work.
 
 So I built a free app that does the maths, walks you through the entry, then checks your work.
 
@@ -65,7 +65,7 @@ Every EQ config on your player, with its curve (left and right), its EQ GAIN and
 
 ### 2. Enter your audiogram
 
-Nine points per ear: 250, 500, 1k, 1.5k, 2k, 3k, 4k, 6k and 8k Hz, in dB HL, the numbers on your hearing test. **▲▼** on the remote change a value by 5 dB, **◀▶** move between points, and the **−5 / +5 / Not tested** pills do the same by touch. Your audiogram is drawn as you go.
+Nine points per ear: 250, 500, 1k, 1.5k, 2k, 3k, 4k, 6k and 8k Hz, in dB HL, the numbers on your hearing test. Tap a point, then use the **−5 / +5 / Not tested** pills to set it. (If your remote has arrow keys, **▲▼** change a value by 5 dB and **◀▶** move between points.) Your audiogram is drawn as you go.
 
 Choose **gentle (50%)** or **full (100%)**, the **bass lift** (+3, +2 or off), and **each ear its own curve** or **both averaged**.
 
@@ -110,7 +110,7 @@ It's a starting point, not a fitting. Adjust by ear.
 
 ## What it never does
 
-- **Never changes anything on your player.** EverEQ only reads. It can't send anything else to the player's API, by design. You enter the EQ yourself.
+- **Never changes or deletes your configs.** Besides reading, EverEQ can send exactly two things to the player's API: create a new config, and save the bands into the config it just created. Nothing else, by design: no rename, no delete, no reset, no output assignment.
 - **Keeps your hearing numbers at home.** Your audiogram is stored in EverEQ's own storage on the Eversolo. Results and exports you save go to `Download › EverEQ` on the player. Nothing is uploaded.
 - **The phone link stays on your home network.** While the steps are on screen, the Eversolo itself serves one page, behind a random key that changes every time. It stops when you leave the steps.
 - **Talks to the internet once a day, and only to GitHub,** to ask whether there's a new version. That check sends nothing about you.
@@ -157,7 +157,7 @@ EverEQ checks for a new version once a day when you open it. When there is one, 
 ## What's new
 
 **1.0.1** (14 December 2026), the first release
-- **EQ from your audiogram!** Type your hearing test in with the remote, all nine points from 250 Hz to 8 kHz. EverEQ works out a Parametric EQ on the Eversolo's own band frequencies, so you only type gain and Q.
+- **EQ from your audiogram!** Type your hearing test in on the player's screen, all nine points from 250 Hz to 8 kHz. EverEQ works out a Parametric EQ on the Eversolo's own band frequencies, so you only type gain and Q.
 - **Enter it with your phone beside you!** Step by step, with a QR code that opens the band list on your phone over your home network. Nothing goes to the internet.
 - **Did it land?** EverEQ reads your config back and checks every band.
 - **Every EQ config at a glance!** Curves, EQ GAIN, and Export all.
