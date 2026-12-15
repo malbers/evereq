@@ -211,18 +211,23 @@ public class MainActivity extends Activity implements EqView.Actions {
         return null;
     }
 
-    /** S1 Export all: the player's reply, as it came, to Download/EverEQ/exports/<time>.json. */
+    /**
+     * Export all (beta.1-4, E2): ONE FILE PER CONFIG, named after it with the date ("Audiogram 50% (best)
+     * 2026-12-15.json"), in Download/EverEQ/exports. Never overwrites: Android adds " (1)" to a name taken the same day.
+     */
     @Override public void exportAll() {
         view.toast("Exporting…", 3000);
         background("export", () -> {
             String msg;
             try {
                 String body = api.get(EqApi.CONFIG_LIST);
-                if (EqConfigs.parse(body) == null) throw new java.io.IOException("not a config list");
-                String name = now("yyyyMMdd-HHmmss") + ".json";
-                saveOurs(name, body, "exports", "application/json");
-                msg = "Saved to Download › EverEQ › exports › " + name;
-                ui.post(() -> view.fileSources = null);   // re-read on the next look
+                List<ImportSources.Item> all = ImportSources.items(body);
+                if (all.isEmpty()) throw new java.io.IOException("no EQ configs in the player's reply");
+                String date = now("yyyy-MM-dd");
+                for (ImportSources.Item it : all)
+                    saveOurs(ImportSources.exportName(it.parsed.name, date), ImportSources.exportText(it.raw), "exports", "application/json");
+                msg = "Saved " + all.size() + (all.size() == 1 ? " config" : " configs") + ", one file each, to Download › EverEQ › exports";
+                ui.post(() -> view.fileItems = null);   // re-read on the next look
             } catch (Exception e) {
                 msg = "Couldn't export: " + e.getMessage();
             }
@@ -324,7 +329,7 @@ public class MainActivity extends Activity implements EqView.Actions {
 
     /** Add a blank config, save the result into it, read it back and show the check (S5). */
     private void create(Audiogram.Result r, String name) {
-        view.toast("Creating " + name + " on this player…", 8000);
+        view.busy("Putting it on the player", "Creating " + name + " and saving the bands…");
         background("put", () -> {
             boolean added = false;
             EqConfigs.Config made = null;
@@ -347,7 +352,7 @@ public class MainActivity extends Activity implements EqView.Actions {
             final EqConfigs.Config c = made;
             final String er = err;
             ui.post(() -> {
-                if (er != null) { view.toast(er, 9000); return; }
+                if (er != null) { view.done("Couldn't finish", java.util.Collections.singletonList(er)); return; }
                 view.checkName = c.name;
                 prefs().edit().putString("check_name", c.name).apply();
                 view.madeHere = true; view.madeAt = now("HH:mm"); view.selectId = c.id;   // L3 + L2
@@ -355,7 +360,12 @@ public class MainActivity extends Activity implements EqView.Actions {
                 view.checkReadAt = now("HH:mm");
                 view.report = Check.compare(r, c);
                 view.go(EqView.Screen.CHECK);
-                view.toast("Created " + c.name + ". Next: Configure output EQ › your output › pick it.", 9000);
+                List<String> lines = new ArrayList<>();
+                lines.add(c.name + " is on this player.");
+                lines.add(view.report.allMatch() ? "Checked: everything matches." : "Checked: " + view.report.headline().toLowerCase(Locale.US) + ", see the list.");
+                lines.add("");
+                lines.add("Next: Configure output EQ › your output › pick " + c.name + ".");
+                view.done("Done!", lines);
             });
         });
     }
@@ -409,8 +419,8 @@ public class MainActivity extends Activity implements EqView.Actions {
         view.invalidate();
         background("files", () -> {
             File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            List<ImportSources.Source> l = ImportSources.fileSources(dl);
-            ui.post(() -> { view.filesReading = false; view.fileSources = l; view.invalidate(); });
+            List<ImportSources.Item> l = ImportSources.fileItems(dl);
+            ui.post(() -> view.showFiles(l));
         });
     }
 
@@ -469,7 +479,7 @@ public class MainActivity extends Activity implements EqView.Actions {
 
     /** Add a blank config here, pour the original into it, read it back and compare. Then home, with it selected. */
     private void doImport(ImportSources.Item item, String from, String name) {
-        view.toast("Importing " + name + "…", 8000);
+        view.busy("Importing", "Copying " + name + " from " + from + "…");
         background("import", () -> {
             boolean added = false;
             int id = -1;
@@ -499,9 +509,9 @@ public class MainActivity extends Activity implements EqView.Actions {
             final EqWrite.Copy c = cp;
             final List<String> d = diffs;
             ui.post(() -> {
-                if (er != null) { view.toast(er, 9000); return; }
+                if (er != null) { view.done("Couldn't finish", java.util.Collections.singletonList(er)); return; }
                 List<String> lines = new ArrayList<>();
-                lines.add("From " + from + ".");
+                lines.add(name + " is on this player, copied from " + from + ".");
                 if (d.isEmpty()) lines.add("Everything matches the original: the bands on both rows, EQ GAIN and the switches.");
                 else {
                     lines.add("# Differs from the original");
@@ -513,7 +523,7 @@ public class MainActivity extends Activity implements EqView.Actions {
                 lines.add("Next: Configure output EQ › your output › pick " + name + ".");
                 view.selectId = newId;
                 view.go(EqView.Screen.CONFIGS);
-                view.showNotes("Imported " + name, lines, null, null);
+                view.done("Done!", lines);
             });
         });
     }

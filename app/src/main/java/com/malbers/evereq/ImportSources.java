@@ -32,7 +32,44 @@ final class ImportSources {
     static final class Item {
         final JSONObject raw;
         final EqConfigs.Config parsed;
+        /** The file it came from (null for a player). */
+        String file;
         Item(JSONObject raw, EqConfigs.Config parsed) { this.raw = raw; this.parsed = parsed; }
+    }
+
+    /** beta.1-4 (E2): the one "Files in Download" source; its configs are every config in every export file. */
+    static final String FILES_LABEL = "Files in Download";
+
+    /** Every config in the export files, newest file first, each tagged with its file. Max 40 files, 2 MB a file. */
+    static List<Item> fileItems(File download) {
+        List<Item> out = new ArrayList<>();
+        int n = 0;
+        for (File f : files(download)) {
+            if (n >= 40) break;
+            if (f.length() > 2 * 1024 * 1024) continue;
+            List<Item> in = items(read(f));
+            if (in.isEmpty()) continue;
+            n++;
+            for (Item it : in) { it.file = f.getName(); out.add(it); }
+        }
+        return out;
+    }
+
+    /** E2: a config's own export file name, "Audiogram 50% (best) 2026-12-15.json"; characters a file can't hold → "-". */
+    static String exportName(String config, String date) {
+        String n = config == null ? "" : config.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "-").trim();
+        if (n.isEmpty()) n = "EQ config";
+        if (n.length() > 60) n = n.substring(0, 60).trim();
+        return n + " " + date + ".json";
+    }
+
+    /** E2: one config as its own export file: {"dspConfig": {...}} (import reads it back as one config). */
+    static String exportText(JSONObject config) {
+        try {
+            return new JSONObject().put("dspConfig", config).toString(2);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** A source: another player ("DMP-A6 · 192.168.1.236") or a file. */

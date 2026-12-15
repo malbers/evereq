@@ -140,4 +140,35 @@ public class ImportTest {
         assertEquals("mine.json", s.get(0).label);
         assertEquals("20261214-100000.json", s.get(1).label);
     }
+
+    @Test public void exportNamesAreTheConfigNames() {
+        assertEquals("Audiogram 50% (best) 2026-12-15.json", ImportSources.exportName("Audiogram 50% (best)", "2026-12-15"));
+        assertEquals("a-b-c- d 2026-12-15.json", ImportSources.exportName("a/b:c? d", "2026-12-15"));
+        assertEquals("EQ config 2026-12-15.json", ImportSources.exportName("  ", "2026-12-15"));
+        assertTrue(ImportSources.exportName("x".repeat(90), "2026-12-15").length() <= 60 + 16);
+    }
+
+    @Test public void anExportFileHoldsOneConfigAndReadsBack() throws Exception {
+        JSONObject c = config(12, "Audiogram 50% (best)", 4.5, false);
+        List<ImportSources.Item> back = ImportSources.items(ImportSources.exportText(c));
+        assertEquals(1, back.size());
+        assertEquals("Audiogram 50% (best)", back.get(0).parsed.name);
+        assertEquals(c.getJSONArray("audioTunningEQList").toString(), back.get(0).raw.getJSONArray("audioTunningEQList").toString());
+    }
+
+    @Test public void fileItemsListEveryConfigNewestFileFirstWithItsFile() throws Exception {
+        File dl = Files.createTempDirectory("dl2").toFile();
+        File exports = new File(dl, "EverEQ/exports");
+        assertTrue(exports.mkdirs());
+        File a = new File(exports, "My Tune 2026-12-14.json"), b = new File(exports, "Beta5 2026-12-15.json");
+        Files.write(a.toPath(), ImportSources.exportText(config(1, "My Tune", 0, false)).getBytes(StandardCharsets.UTF_8));
+        Files.write(b.toPath(), ImportSources.exportText(config(8, "Beta5", 1, false)).getBytes(StandardCharsets.UTF_8));
+        assertTrue(a.setLastModified(1_000_000L));
+        assertTrue(b.setLastModified(2_000_000L));
+        List<ImportSources.Item> l = ImportSources.fileItems(dl);
+        assertEquals(2, l.size());
+        assertEquals("Beta5", l.get(0).parsed.name);
+        assertEquals("Beta5 2026-12-15.json", l.get(0).file);
+        assertEquals("My Tune 2026-12-14.json", l.get(1).file);
+    }
 }

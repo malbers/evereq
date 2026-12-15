@@ -86,7 +86,10 @@ final class EqView extends View {
     String madeAt;
 
     // 1.0.2 Import
-    List<ImportSources.Source> players, fileSources;
+    List<ImportSources.Source> players;
+    /** E2: every config in the export files in Download (null = not read yet). */
+    List<ImportSources.Item> fileItems;
+    static final ImportSources.Source FILES = new ImportSources.Source(ImportSources.FILES_LABEL, null, null);
     boolean searching, filesReading;
     String importNote;
     ImportSources.Source src;
@@ -94,7 +97,7 @@ final class EqView extends View {
     boolean itemsLoading;
     String itemsError;
     private int itemSel = -1, itemFirst;
-    private static final int ITEM_MAX = 6;
+    private static final int ITEM_MAX = 5;
 
     // S3-S5
     Audiogram.Result result;
@@ -161,6 +164,22 @@ final class EqView extends View {
         List<String> lines = new ArrayList<>();
         for (String l : message.split("\n")) lines.add(l);
         dlgTitle = title; dlgLines = lines; dlgAction = action; dlgRun = run; dlgCancel = "Cancel"; dlgScroll = 0;
+        focus = "dlg:cancel";
+        invalidate();
+    }
+
+    /** beta.1-4: a working pop-up with no buttons ("Importing …"); replaced by done() when the work ends. */
+    void busy(String title, String message) {
+        List<String> lines = new ArrayList<>();
+        lines.add(message);
+        dlgTitle = title; dlgLines = lines; dlgAction = null; dlgRun = null; dlgCancel = null; dlgQr = null; dlgScroll = 0;
+        focus = null;
+        invalidate();
+    }
+
+    /** beta.1-4 (Michael): the end of Put on player / Import: "Done!" (or what went wrong) and one OK. */
+    void done(String title, List<String> lines) {
+        dlgTitle = title; dlgLines = lines; dlgAction = null; dlgRun = null; dlgCancel = "OK"; dlgQr = null; dlgScroll = 0;
         focus = "dlg:cancel";
         invalidate();
     }
@@ -296,7 +315,7 @@ final class EqView extends View {
             drawConfigList(y0);
             drawConfigPanel(configs.get(sel), 336, y0, u.W - 356, 348);
         }
-        footer("Nothing changes here. Put on player and Import only ever add new configs.",
+        footer("Your configs are never changed or deleted.",
             new String[]{"Settings", "Import / export", showBands ? "Show curve" : "Show bands",
                 hasEntry() ? "Last audiogram" : "New from audiogram"},
             new String[]{"settings", "import", "bands", "primary"},
@@ -327,7 +346,7 @@ final class EqView extends View {
             final int idx = i;
             u.hit(20, y, 300, 52, "cfg:" + i, () -> { sel = idx; invalidate(); });
         }
-        String more = n > max ? " · " + (first + 1) + "-" + (first + max) + " · drag for more" : "";
+        String more = n > max ? " · drag for more" : "";
         u.text(n + (n == 1 ? " config" : " configs") + " · read " + readAt + more, 22, y0 + Math.min(max, n) * 60 + 14, 13, u.m400, Ui.SUB, 300);
     }
 
@@ -834,6 +853,14 @@ final class EqView extends View {
         invalidate();
     }
 
+    /** The files were read: show their configs as the FILES source. */
+    void showFiles(List<ImportSources.Item> list) {
+        fileItems = list; filesReading = false;
+        src = FILES; items = list; itemsError = null; itemsLoading = false;
+        itemSel = list.size() == 1 ? 0 : -1; itemFirst = 0;
+        invalidate();
+    }
+
     void pickSource(ImportSources.Source s) {
         src = s; items = null; itemsError = null; itemsLoading = true; itemSel = -1;
         invalidate();
@@ -850,7 +877,7 @@ final class EqView extends View {
             py += 40;
         } else if (players != null) {
             if (players.isEmpty()) { u.fitText("No other player found.", x, py + 24, 15, u.h400, Ui.SUB, w); py += 36; }
-            for (int i = 0; i < Math.min(3, players.size()); i++) {
+            for (int i = 0; i < Math.min(2, players.size()); i++) {
                 ImportSources.Source s = players.get(i);
                 u.pill(s.label, x, py, s == src, "player:" + i, () -> pickSource(s));
                 py += 44;
@@ -861,20 +888,13 @@ final class EqView extends View {
         py += 60;
         u.label("FROM A FILE", x, py + 14, Ui.ACCENT);
         py += 26;
-        if (filesReading) {
-            u.text("Reading Download…", x, py + 24, 15, u.h500, Ui.BODY, w);
-        } else if (fileSources == null) {
-            u.pill("Files in Download", x, py, false, "files", a::readFiles);
-        } else if (fileSources.isEmpty()) {
-            u.para("No EverEQ exports in Download. Put a file from Export all in Download › EverEQ on this player.",
-                x, py + 4, 14, u.h400, Ui.SUB, w, 19);
-        } else {
-            for (int i = 0; i < Math.min(3, fileSources.size()); i++) {
-                ImportSources.Source s = fileSources.get(i);
-                u.pill(s.label, x, py, s == src, "file:" + i, () -> pickSource(s));
-                py += 44;
-            }
-        }
+        if (filesReading) u.text("Reading Download…", x, py + 24, 15, u.h500, Ui.BODY, w);
+        else u.pill(fileItems == null ? ImportSources.FILES_LABEL : ImportSources.FILES_LABEL + " (" + fileItems.size() + ")",
+            x, py, src == FILES, "files", a::readFiles);
+        py += 60;
+        u.label("SAVE A COPY", x, py + 14, Ui.ACCENT);   // C5: export lives apart from import
+        py += 26;
+        u.pill("Export all to Download", x, py, false, "export", a::exportAll);
 
         float rx = 336, rw = u.W - 20 - rx;
         u.panel(rx, y, rw, 348);
@@ -887,37 +907,47 @@ final class EqView extends View {
             u.label(src.label.toUpperCase(java.util.Locale.US), rx + 16, y + 26, Ui.ACCENT);
             if (itemsLoading) u.text("Reading its EQ configs…", rx + 16, y + 60, 15, u.h500, Ui.BODY, rw - 32);
             else if (itemsError != null) u.para(itemsError, rx + 16, y + 40, 15, u.h400, Ui.BODY, rw - 32, 21);
-            else if (items != null && items.isEmpty()) u.text("No EQ configs there.", rx + 16, y + 60, 15, u.h400, Ui.SUB, rw - 32);
-            else if (items != null) {
+            else if (items != null && items.isEmpty()) u.para(src == FILES
+                    ? "No EverEQ exports in Download. Export on the other player, then put the file in Download › EverEQ here."
+                    : "No EQ configs there.", rx + 16, y + 40, 15, u.h400, Ui.SUB, rw - 32, 21);
+            else if (items != null)   // C1
+                u.text("Tap one config to copy it to this player.", rx + 16, y + 52, 15, u.h600, Ui.LIGHT, rw - 32);
+            if (items != null && !items.isEmpty() && !itemsLoading && itemsError == null) {
                 int n = items.size();
                 itemFirst = Math.max(0, Math.min(itemFirst, Math.max(0, n - ITEM_MAX)));
                 for (int k = 0; k < Math.min(ITEM_MAX, n - itemFirst); k++) {
                     int i = itemFirst + k;
                     EqConfigs.Config cf = items.get(i).parsed;
-                    float ry = y + 40 + k * 46;
+                    float ry = y + 66 + k * 46;
                     boolean on = i == itemSel;
                     u.roundRect(rx + 12, ry, rw - 24, 40, 10, on ? Ui.PANEL_HI : Ui.PANEL);
                     if (on) u.strokeRect(rx + 13, ry + 1, rw - 26, 38, 10, Ui.ACCENT, 2);
+                    u.circle(rx + 34, ry + 20, 8, on ? Ui.ACCENT : Ui.PANEL, on ? Ui.ACCENT : Ui.MID, 2);   // C2
+                    if (on) u.circle(rx + 34, ry + 20, 3, Ui.DARK_TEXT, Ui.DARK_TEXT, 1);
                     String g = listLabel(cf);
                     float gw = u.measure(g, 13, u.m400);
-                    u.fitText(cf.name, rx + 26, ry + 26, 16, on ? u.h600 : u.h500, Ui.LIGHT, rw - 24 - 28 - gw - 12);
+                    u.fitText(cf.name, rx + 54, ry + 26, 16, on ? u.h600 : u.h500, Ui.LIGHT, rw - 24 - 56 - gw - 12);
                     u.textRight(g, rx + rw - 26, ry + 25, 13, u.m400, on ? Ui.ACCENT : Ui.SUB);
                     final int idx = i;
                     u.hit(rx + 12, ry, rw - 24, 40, "item:" + i, () -> { itemSel = idx; invalidate(); });
                 }
                 if (n > ITEM_MAX) {
-                    float by = y + 40 + ITEM_MAX * 46 + 4;
+                    float by = y + 66 + ITEM_MAX * 46 + 4;
                     u.text((itemFirst + 1) + "-" + Math.min(n, itemFirst + ITEM_MAX) + " of " + n, rx + 16, by + 20, 13, u.m400, Ui.SUB, 120);
                     u.pill("More ›", rx + rw - 16 - u.measure("More ›", 15, u.h500) - 28, by, false, "more",
                         () -> { itemFirst = itemFirst + ITEM_MAX >= n ? 0 : itemFirst + ITEM_MAX; invalidate(); });
                 }
             }
         }
-        boolean can = items != null && itemSel >= 0 && itemSel < items.size();
-        footer(importNote != null ? importNote : "Import only ever adds a new config on this player.",
-            new String[]{"Back", "Export all", "Import"}, new String[]{"back", "export", "primary"},
-            new Runnable[]{() -> go(Screen.CONFIGS), a::exportAll,
-                can ? () -> a.importItem(items.get(itemSel), src.label) : null});
+        boolean can = items != null && itemSel >= 0 && itemSel < items.size() && !itemsLoading;
+        String pick = can ? items.get(itemSel).parsed.name : null;
+        if (pick != null && pick.length() > 22) pick = pick.substring(0, 21).trim() + "…";
+        String from = can && src == FILES && items.get(itemSel).file != null ? "the file " + items.get(itemSel).file
+            : src != null ? src.label : "";
+        footer("Only the config you pick is copied, as a new config. Nothing on the other player changes.",   // C4
+            new String[]{"Back", can ? "Import \u201C" + pick + "\u201D" : "Pick a config"},   // C3
+            new String[]{"back", "primary"},
+            new Runnable[]{() -> go(Screen.CONFIGS), can ? () -> a.importItem(items.get(itemSel), from) : null});
     }
 
     // ---------------------------------------------------------------- Settings
@@ -1006,6 +1036,7 @@ final class EqView extends View {
         u.c.restore();
         if (dlgMax > 0) u.text(dlgScroll < dlgMax ? "▼ scroll for more" : "", x + 24, y + h - 40, 13, u.h400, Ui.SUB, 200);
         boolean act = dlgRun != null;
+        if (dlgCancel == null) return;   // busy: no buttons until done()
         String[] labels = act ? new String[]{dlgCancel, dlgAction} : new String[]{dlgCancel};
         String[] keys = act ? new String[]{"dlg:cancel", "dlg:action"} : new String[]{"dlg:cancel"};
         Runnable[] runs = act ? new Runnable[]{this::closeDialog, () -> { Runnable r = dlgRun; closeDialog(); r.run(); }}
