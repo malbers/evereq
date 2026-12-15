@@ -22,6 +22,8 @@ final class EqView extends View {
         void reloadConfigs();
         void exportAll();
         void saveResult();
+        /** 1.0.2: create a NEW config on the player from the result (asks for a name first). */
+        void putOnPlayer();
         void runCheck();
         void openEverSignal();
         void inputChanged();
@@ -586,9 +588,10 @@ final class EqView extends View {
         u.text("Next: the HOT check.", rx + 14, ty + 14, 14, u.h700, Ui.AMBER, rw - 28);
         u.para("Play your most bass-heavy track loud with EverSignal's Level page open. HOT lights? Take 1 dB more off. "
             + "Too quiet? Tap START HERE.", rx + 14, ty + 18, 14, u.h400, Ui.BODY, rw - 28, 19);
-        footer("Your numbers stay on this player.", new String[]{"Back", "Save to Download", "Guide me"},
-            new String[]{"back", "save", "primary"},
-            new Runnable[]{() -> go(Screen.AUDIOGRAM), a::saveResult, () -> go(Screen.GUIDE)});
+        // 1.0.2: Put on player is the primary (furthest right); Guide me stays for entering it by hand
+        footer("Your numbers stay on this player.", new String[]{"Back", "Save to Download", "Guide me", "Put on player"},
+            new String[]{"back", "save", "guide", "primary"},
+            new Runnable[]{() -> go(Screen.AUDIOGRAM), a::saveResult, () -> go(Screen.GUIDE), a::putOnPlayer});
     }
 
     /** 1.0.2: a small "?" that says the tile opens an explainer (the whole tile is the tap target). */
@@ -798,8 +801,8 @@ final class EqView extends View {
         y += ROW_STEP;
         u.panel(x, y, w, 76);
         u.text("About", x + 16, y + 24, 16, u.h600, Ui.LIGHT, w - 32);
-        u.para(DISCLAIMER + " EverEQ never changes anything on your player: you enter the EQ, it reads it back. "
-            + "Your audiogram stays on this player. By Michael Albers, youtube.com/@malbers. Not affiliated with Eversolo.",
+        u.para(DISCLAIMER + " Put on player only ever adds a new config; EverEQ never changes or deletes yours. "
+            + "Your audiogram stays here. By Michael Albers, youtube.com/@malbers. Not affiliated with Eversolo.",
             x + 16, y + 28, 13, u.h400, Ui.BODY, w - 32, 18);
         footer("", new String[]{"Back"}, new String[]{"primary"}, new Runnable[]{() -> go(settingsFrom)});
     }

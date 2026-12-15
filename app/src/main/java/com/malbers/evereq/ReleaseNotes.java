@@ -20,6 +20,7 @@ public final class ReleaseNotes {
      */
     static final String[][] NOTES = {
         {"1.0.2", "2026-12-15",
+            "Put on player! EverEQ can now make the EQ config on your Eversolo for you: pick Put on player, keep the suggested name (Audiogram 50%) or type your own, and it creates a new config with every band, Independent EQ and EQ GAIN set, then checks it. It only ever adds a new config; it never changes or deletes yours. Then pick it under Configure output EQ.",
             "Too quiet? Now it tells you what to do! Tap START HERE (or Clip-safe) on the calculated EQ for what EQ GAIN does and how to raise it: the same on both rows, 1 dB at a time, with a HOT check after each step.",
             "Send feedback from Settings! Scan a code with your phone to open EverEQ's own feedback form, with your model and version filled in. Nothing is sent from the player, and your audiogram never goes in it."},
         {"1.0.1", "2026-12-14",

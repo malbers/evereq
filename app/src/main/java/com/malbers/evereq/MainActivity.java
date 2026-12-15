@@ -1,6 +1,10 @@
 package com.malbers.evereq;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.text.InputFilter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.app.DownloadManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -257,6 +261,94 @@ public class MainActivity extends Activity implements EqView.Actions {
                     else view.checkPick = l;
                 }
                 view.invalidate();
+            });
+        });
+    }
+
+    // ================================================================ 1.0.2: Put on player (EqWrite)
+
+    /** Read the config names (so the suggested name is free), then ask for a name. */
+    @Override public void putOnPlayer() {
+        final Audiogram.Result r = view.result;
+        if (r == null) return;
+        background("names", () -> {
+            List<String> names = new ArrayList<>();
+            String err = null;
+            try {
+                List<EqConfigs.Config> l = EqConfigs.parse(api.get(EqApi.CONFIG_LIST));
+                if (l == null) err = "The player's reply wasn't an EQ config list.";
+                else for (EqConfigs.Config c : l) names.add(c.name);
+            } catch (Exception e) {
+                err = "The player didn't answer (" + e.getClass().getSimpleName() + ").";
+            }
+            final String er = err;
+            ui.post(() -> {
+                if (er != null) view.toast(er, 6000);
+                else askName(r, names, EqWrite.suggestName(r, names));
+            });
+        });
+    }
+
+    /** A system text box (so the on-screen keyboard works), pre-filled with the suggested name. Cancel left, Create right. */
+    private void askName(Audiogram.Result r, List<String> names, String text) {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setText(text);
+        e.setSelectAllOnFocus(true);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(EqWrite.NAME_MAX)});
+        FrameLayout box = new FrameLayout(this);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, 0, pad, 0);
+        box.addView(e);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Put on player")
+            .setMessage("EverEQ makes a NEW EQ config on this player with these bands"
+                + (r.perEar ? ", Independent EQ on (an L and an R row)" : "") + " and EQ GAIN " + Check.db(r.start)
+                + ". Your other configs are not changed.\n\nName it (keep the suggestion or type your own):")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create", (d, w) -> {
+                String n = e.getText().toString().trim();
+                String problem = EqWrite.nameProblem(n, names);
+                if (problem != null) { view.toast(problem, 5000); askName(r, names, n); return; }
+                create(r, n);
+            })
+            .show();
+    }
+
+    /** Add a blank config, save the result into it, read it back and show the check (S5). */
+    private void create(Audiogram.Result r, String name) {
+        view.toast("Creating " + name + " on this player…", 8000);
+        background("put", () -> {
+            boolean added = false;
+            EqConfigs.Config made = null;
+            String err = null;
+            try {
+                EqWrite w = new EqWrite("127.0.0.1");
+                JSONObject blank = w.add(name);
+                added = true;
+                int id = blank.getInt("id");
+                w.save(EqWrite.fill(blank, r));
+                List<EqConfigs.Config> l = EqConfigs.parse(api.get(EqApi.CONFIG_LIST));
+                if (l != null) for (EqConfigs.Config c : l) if (c.id == id) made = c;
+                if (made == null) err = "Created " + name + ", but it isn't in the player's list. Look on its EQ screen.";
+            } catch (Exception e) {
+                String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                err = added ? "Made an empty config " + name + " but couldn't save the bands (" + why + "). "
+                        + "Delete it on the player's EQ screen, then try again."
+                    : "Couldn't create the config: " + why;
+            }
+            final EqConfigs.Config c = made;
+            final String er = err;
+            ui.post(() -> {
+                if (er != null) { view.toast(er, 9000); return; }
+                view.checkName = c.name;
+                prefs().edit().putString("check_name", c.name).apply();
+                view.checking = false; view.checkError = null; view.checkPick = null;
+                view.checkReadAt = now("HH:mm");
+                view.report = Check.compare(r, c);
+                view.go(EqView.Screen.CHECK);
+                view.toast("Created " + c.name + ". Next: Configure output EQ › your output › pick it.", 9000);
             });
         });
     }
