@@ -154,7 +154,7 @@ Built and checked on the Eversolo DMP-A6 (Gen 1 and Gen 2) on firmware 1.6.40. O
 
 ## Download
 
-Get **EverEQ-1.0.1.apk** from the [latest release](https://github.com/malbers/evereq/releases/latest).
+Get **EverEQ-1.0.2.apk** from the [latest release](https://github.com/malbers/evereq/releases/latest).
 
 ## How to Install
 
@@ -162,7 +162,7 @@ An `.apk` file is an Android app, and the Eversolo runs Android underneath, so i
 
 **The quickest way, from a USB thumb drive:**
 
-1. Copy `EverEQ-1.0.1.apk` onto a USB thumb drive and plug it into a USB port on the back of the Eversolo.
+1. Copy `EverEQ-1.0.2.apk` onto a USB thumb drive and plug it into a USB port on the back of the Eversolo.
 2. Open the **Files** app, pick the USB drive on the left, and go to the APK.
 3. Tap the file, then **Install**. If it asks to allow installs from unknown sources, turn that on for Files.
 4. Find **EverEQ** in the **Apps** tab.
@@ -187,7 +187,7 @@ EverEQ checks for a new version once a day when you open it. When there is one, 
 
 ## What's new
 
-**1.0.2** (beta, December 2026)
+**1.0.2** (15 December 2026)
 - **Put on player!** EverEQ now makes the EQ config on your Eversolo for you. Keep the suggested name or type your own, and it checks every band after. It only ever adds a new config; it never changes or deletes yours.
 - **Import and export EQ!** Save each config as its own file and import it on any Eversolo. Have two? Copy straight from the other one on your network.
 - **Home in one tap!** The Configs button top left takes you back to your list from any screen, freshly read from the player.
