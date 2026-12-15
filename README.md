@@ -50,9 +50,10 @@ Had a hearing test? Then you have a chart that shows exactly which frequencies y
 
 The Eversolo's EQ can do exactly what a hearing test asks for. In practice almost nobody uses it that way, because getting from the chart to the settings is maths, and typing 20 bands in by hand is where the mistakes creep in. A band set on the left row and not the right. A Q of 0.7 where it should be 1.4. You don't hear those mistakes as mistakes. You just decide the EQ doesn't work.
 
-So I built a free app that does the maths, walks you through the entry, then checks your work.
+So I built a free app for two things:
 
-**The point is simple: hear the detail that's already in your music, at a normal volume, without turning everything up.**
+- **For anyone with a hearing test:** it does the maths, puts the EQ on your player, then checks every band. **The point is simple: hear the detail that's already in your music, at a normal volume, without turning everything up.**
+- **For anyone who wants to keep their EQ settings:** I run two Eversolos, and I wanted a simple way to export and import EQ configs, on the same player and across players. The Eversolo's own backup doesn't include EQ, so EverEQ does it: one file per config, or straight from one player to the other over your network.
 
 ## What you get
 
