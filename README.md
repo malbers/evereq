@@ -150,7 +150,7 @@ It's a starting point, not a fitting. Adjust by ear.
 
 ## Works on
 
-Built and checked on the Eversolo DMP-A6 (Gen 1 and Gen 2) on firmware 1.6.40. Other Eversolo models with the same EQ screen should work. Tell me if yours does.
+Only tested on the Eversolo DMP-A6 (Gen 1 and Gen 2) on firmware 1.6.40. Other models may handle EQ differently: if you try it on yours, tell me through **Settings › Send feedback** whether it works.
 
 ## Download
 
