@@ -1,3 +1,9 @@
+| Your hearing test in… | …your EQ out |
+|---|---|
+| ![EverEQ audiogram entry: left and right ear, nine points from 250 Hz to 8 kHz, drawn as an audiogram chart (a made-up audiogram)](docs/screenshots/2-audiogram.jpg) | ![EverEQ result: ten bands per ear, START and clip-safe EQ GAIN, and the shape of the curve (from the same made-up audiogram)](docs/screenshots/3-result.jpg) |
+
+*The audiogram in these pictures is made up.*
+
 # EverEQ: tune your Eversolo to your hearing
 
 **Your hearing test, turned into an EQ for your Eversolo.** A free Android app that runs right on your Eversolo streamer. Type in your audiogram with the remote, and EverEQ works out a Parametric EQ for it, walks you through entering it on the Eversolo's own EQ screen, then reads it back and tells you if every band landed.
@@ -53,6 +59,10 @@ EverEQ follows five steps, each its own screen.
 
 Every EQ config on your player, with its curve (left and right), its EQ GAIN and what's switched on: Parametric EQ, FIR, Graphic EQ. **Show bands** lists every band. **Export all** saves the whole list to `Download › EverEQ › exports` on the player.
 
+| The curve | Every band |
+|---|---|
+| ![EverEQ config list with a Parametric EQ config selected: left and right curves, EQ GAIN −8.0 dB; other configs labelled FIR or PEQ off](docs/screenshots/1-configs-curve.jpg) | ![The same config as a band table: frequency, gain and Q for the left and right rows](docs/screenshots/1-configs-bands.jpg) |
+
 ### 2. Enter your audiogram
 
 Nine points per ear: 250, 500, 1k, 1.5k, 2k, 3k, 4k, 6k and 8k Hz, in dB HL, the numbers on your hearing test. **▲▼** on the remote change a value by 5 dB, **◀▶** move between points, and the **−5 / +5 / Not tested** pills do the same by touch. Your audiogram is drawn as you go.
@@ -74,11 +84,15 @@ Then the **HOT check**: play your most bass-heavy track loud. If [EverSignal](ht
 
 Five short steps for the Eversolo's EQ screen. You make a new config, turn on Independent EQ for a curve per ear, set EQ GAIN, then each band's gain and Q. **Leave every frequency as it is.** The QR code opens the full band list on your phone, so it's right there while you type.
 
+![EverEQ's five steps for the Eversolo EQ screen, with a QR code that opens the band list on your phone](docs/screenshots/4-guide.jpg)
+
 Leave EverEQ and come back: it opens on the same step.
 
 ### 5. Check it
 
 EverEQ reads your configs again, finds the one you made, and compares every band on both rows, the EQ GAIN and the switches. A band left out, a Q that doesn't match, a row that's switched off: it tells you which, in plain words.
+
+![EverEQ check: Everything matches. Config found, Parametric EQ on both rows, EQ GAIN −8.0 dB on both rows, L and R rows 10 of 10](docs/screenshots/5-check.jpg)
 
 One thing it can't see is which output uses the config. On **Configure output EQ**, make sure your output is on with your new config picked.
 
@@ -137,6 +151,8 @@ An APK with a different signer did not come from here.
 ## Updating
 
 EverEQ checks for a new version once a day when you open it. When there is one, a pill shows at the top right: tap it to see what's new, then **Download**, then **Install**. **Settings › Check for updates** does the same on demand. Turn on **Beta updates** in Settings to get test builds before they're released.
+
+![EverEQ Settings: Check for updates, Beta updates (off), Release notes, and About](docs/screenshots/6-settings.jpg)
 
 ## What's new
 
