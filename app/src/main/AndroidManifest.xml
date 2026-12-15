@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The player's own API on 127.0.0.1:9529 (read-only get* calls) and the once-a-day GitHub update check. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Install a downloaded EverEQ update from the pill. Android asks the owner once; nothing installs without their tap. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- No storage permission: EverEQ writes only its own files, through MediaStore, into Download/EverEQ. -->
+    <!-- Android 11+ hides other apps unless asked; EverEQ only looks for EverSignal (the HOT check). -->
+    <queries>
+        <package android:name="com.malbers.eversignal" />
+    </queries>
+
+    <application
+        android:label="EverEQ"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+        android:usesCleartextTraffic="true">
+        <!-- Cleartext: the player's API is plain HTTP on 127.0.0.1:9529. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

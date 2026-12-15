@@ -1,0 +1,13 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+.idea/
+*.iml
+.main_edit_approved
+
+# Health data never goes in this repo: exports and results stay on the player.
+exports/
+*.audiogram*
+result-*.txt
