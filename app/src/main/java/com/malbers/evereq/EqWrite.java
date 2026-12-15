@@ -34,10 +34,14 @@ public final class EqWrite {
     // ---------------------------------------------------------------- naming
 
     /** "Audiogram 50%" as the guide names it, or "Audiogram 50% 2", 3 … when that name is taken. */
-    public static String suggestName(Audiogram.Result r, List<String> existing) {
-        String base = Guide.configName(r);
-        if (!taken(base, existing)) return base;
-        for (int n = 2; ; n++) if (!taken(base + " " + n, existing)) return base + " " + n;
+    public static String suggestName(Audiogram.Result r, List<String> existing) { return freeName(Guide.configName(r), existing); }
+
+    /** The name itself when free, else "name 2", "name 3" … (kept within NAME_MAX). */
+    public static String freeName(String base, List<String> existing) {
+        String b = base == null || base.trim().isEmpty() ? "Imported" : base.trim();
+        if (b.length() > NAME_MAX - 3) b = b.substring(0, NAME_MAX - 3).trim();
+        if (!taken(b, existing)) return b;
+        for (int n = 2; ; n++) if (!taken(b + " " + n, existing)) return b + " " + n;
     }
 
     /** null when the name can be used, else what's wrong in plain words. */
@@ -126,6 +130,81 @@ public final class EqWrite {
     }
 
     private static double round(double v, int per) { return Math.round(v * per) / (double) per; }
+
+    // ---------------------------------------------------------------- 1.0.2 import: copying a config
+
+    /** FIR switches: the FIR FILE isn't part of a config export, so a copy turns these off and says so. */
+    static final String[] FIR_SWITCHES = {"enableFir", "enableLeftFir", "enableRightFir", "enablePeqFir",
+        "enablePeqLeftFir", "enablePeqRightFir"};
+    /** Never copied from the source: the new config keeps the player's own values for these. */
+    static final String[] OWN_KEYS = {"id", "name", "createTime", "isDSP"};
+
+    public static final class Copy {
+        public final JSONObject config;
+        /** Plain-words notes for the owner (e.g. the FIR filter that couldn't come along). */
+        public final java.util.List<String> notes = new java.util.ArrayList<>();
+        Copy(JSONObject c) { config = c; }
+    }
+
+    /**
+     * The source config (from another player or a file) poured into the new blank one: every setting the export
+     * carries (bands on both rows, EQ GAIN, Independent EQ, Graphic EQ, loudness, filters, delays, balance), with the
+     * new config's own id, name and create time, and isDSP false (so the EQ screen lists it). A FIR filter is the one
+     * thing that can't come along: its switches are turned off and a note says so. Copied as it is otherwise, EQ GAIN
+     * included: it's the owner's own config.
+     */
+    public static Copy copy(JSONObject blank, JSONObject source) throws JSONException {
+        JSONObject c = new JSONObject(source.toString());
+        for (String k : OWN_KEYS) {
+            if (blank.has(k)) c.put(k, blank.get(k)); else c.remove(k);
+        }
+        c.put("isDSP", false);
+        Copy out = new Copy(c);
+        boolean fir = false;
+        for (String k : FIR_SWITCHES) if (c.optBoolean(k, false)) { c.put(k, false); fir = true; }
+        if (fir) out.notes.add("The original uses a FIR filter. The filter file isn't part of an export, so FIR is off in "
+            + "the copy: import the .wav on this player's EQ screen if you want it.");
+        return out;
+    }
+
+    /** What the import compares between the original and the copy, read back from the player. */
+    static final String[] COMPARED = {"settingType", "enableEQ", "enableEQRight", "enableGeq", "enableGeqRight",
+        "enableLoudness", "enableLoudnessRight", "loudness", "loudnessRight", "enableHpf", "enableHpfRight", "enableLpf",
+        "enableLpfRight", "balance", "leftDelay", "rightDelay"};
+    static final String[] BAND_KEYS = {"fc", "gain", "q", "type", "bypass", "volume"};
+    static final String[][] ROWS = {{"audioTunningEQList", "L row"}, {"audioTunningEQListRight", "R row"}};
+
+    /** Differences between what was sent and what the player now has, in plain words. Empty = a faithful copy. */
+    public static java.util.List<String> compareCopy(JSONObject sent, JSONObject back) {
+        java.util.List<String> d = new java.util.ArrayList<>();
+        for (String[] row : ROWS) {
+            JSONArray a = sent.optJSONArray(row[0]), b = back.optJSONArray(row[0]);
+            int n = a == null ? 0 : a.length();
+            if (n == 0) continue;
+            if (b == null || b.length() != n) { d.add(row[1] + ": " + n + " bands sent, " + (b == null ? 0 : b.length()) + " back"); continue; }
+            for (int i = 0; i < n; i++) {
+                JSONObject x = a.optJSONObject(i), y = b.optJSONObject(i);
+                for (String k : BAND_KEYS) {
+                    if (x == null || !x.has(k)) continue;
+                    if (y == null || !same(x.opt(k), y.opt(k)))
+                        d.add(row[1] + " band " + (i + 1) + " " + k + ": sent " + x.opt(k) + ", player has " + (y == null ? "nothing" : y.opt(k)));
+                }
+            }
+        }
+        for (String k : COMPARED)
+            if (sent.has(k) && !same(sent.opt(k), back.opt(k))) d.add(k + ": sent " + sent.opt(k) + ", player has " + back.opt(k));
+        for (String k : new String[]{"eqGeqGainBeans", "eqGeqGainBeansRight"}) {
+            Object x = sent.opt(k), y = back.opt(k);
+            if (x != null && (y == null || !x.toString().equals(y.toString()))) d.add("Graphic EQ (" + k + ") differs");
+        }
+        return d;
+    }
+
+    private static boolean same(Object a, Object b) {
+        if (a instanceof Number && b instanceof Number)
+            return Math.abs(((Number) a).doubleValue() - ((Number) b).doubleValue()) < 0.0051;
+        return a == null ? b == null : a.equals(b);
+    }
 
     static String enc(String v) {
         try {

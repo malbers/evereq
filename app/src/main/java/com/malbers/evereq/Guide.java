@@ -19,13 +19,15 @@ public final class Guide {
 
     public static List<String> steps(Audiogram.Result r) {
         List<String> s = new ArrayList<>();
+        // 1.0.2 (Michael): the QR first, so the numbers are on the phone before leaving the app
+        s.add("Scan the code on the right with your phone. The band list opens there, so you have every number with you.");
         s.add("Leave this app. EQ › Parametric EQ › new config, name it " + configName(r) + ".");
         s.add(r.perEar ? "Turn Independent EQ on (top right): you get an L row and an R row."
                        : "Leave Independent EQ off: one curve for both ears.");
         s.add("EQ GAIN " + db(r.start) + (r.perEar ? " on both rows" : "") + ". Parametric EQ on"
             + (r.perEar ? ", both rows." : "."));
-        s.add(r.perEar ? "Bands 1 to 10, L row then R row: Gain, Q, type Peak. Leave each F as it is. Follow on your phone."
-                       : "Bands 1 to 10: Gain, Q, type Peak. Leave each F as it is. Follow on your phone.");
+        s.add(r.perEar ? "Bands 1 to 10, L row then R row: Gain, Q, type Peak. Leave each F as it is. Read them off your phone."
+                       : "Bands 1 to 10: Gain, Q, type Peak. Leave each F as it is. Read them off your phone.");
         s.add("Configure output EQ › your output › on › pick " + configName(r) + ". Then come back.");
         return s;
     }

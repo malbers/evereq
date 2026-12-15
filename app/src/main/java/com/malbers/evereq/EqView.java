@@ -24,6 +24,15 @@ final class EqView extends View {
         void saveResult();
         /** 1.0.2: create a NEW config on the player from the result (asks for a name first). */
         void putOnPlayer();
+        /** 1.0.2 Import (I2): look for other players on the network; or take an address typed in. */
+        void findPlayers();
+        void typeAddress();
+        /** 1.0.2 Import (I1): the export files in Download (asks for file access the first time). */
+        void readFiles();
+        /** Read the configs of one source (a player or a file). */
+        void readSource(ImportSources.Source s);
+        /** Copy one config into a NEW config on this player (asks for a name first). */
+        void importItem(ImportSources.Item item, String from);
         void runCheck();
         void openEverSignal();
         void inputChanged();
@@ -42,7 +51,8 @@ final class EqView extends View {
     boolean phoneStarting;
 
     enum Screen {
-        CONFIGS("Configs"), AUDIOGRAM("Audiogram"), RESULT("Calculate"), GUIDE("Guide"), CHECK("Check"), SETTINGS("Settings");
+        CONFIGS("Configs"), AUDIOGRAM("Audiogram"), RESULT("Calculate"), GUIDE("Guide"), CHECK("Check"), SETTINGS("Settings"),
+        IMPORT("Import");
         final String label;
         Screen(String label) { this.label = label; }
     }
@@ -68,6 +78,23 @@ final class EqView extends View {
     double bass = 3;
     boolean perEar = true;
     private String editCell = "cell:L:0";
+
+    /** 1.0.2 (L2): select this config id when the list next arrives (a config EverEQ just made). */
+    Integer selectId;
+    /** 1.0.2 (L3/L4): the config on the Check screen was made by Put on player (not entered by hand), and when. */
+    boolean madeHere;
+    String madeAt;
+
+    // 1.0.2 Import
+    List<ImportSources.Source> players, fileSources;
+    boolean searching, filesReading;
+    String importNote;
+    ImportSources.Source src;
+    List<ImportSources.Item> items;
+    boolean itemsLoading;
+    String itemsError;
+    private int itemSel = -1, itemFirst;
+    private static final int ITEM_MAX = 6;
 
     // S3-S5
     Audiogram.Result result;
@@ -110,6 +137,10 @@ final class EqView extends View {
     void setConfigs(List<EqConfigs.Config> list, String error, String at) {
         configs = list; configsError = error; readAt = at; loading = false;
         if (list != null && sel >= list.size()) sel = 0;
+        if (list != null && selectId != null) {   // L2: a config EverEQ just made
+            for (int i = 0; i < list.size(); i++) if (list.get(i).id == selectId) { sel = i; listFirst = Math.max(0, i - LIST_MAX + 1); }
+            selectId = null;
+        }
         invalidate();
     }
 
@@ -149,6 +180,7 @@ final class EqView extends View {
 
     void go(Screen to) {
         if (to == Screen.SETTINGS && screen != Screen.SETTINGS) settingsFrom = screen;
+        if (to == Screen.CONFIGS && screen != Screen.CONFIGS) { loading = true; a.reloadConfigs(); }   // L2: always fresh
         if (to == Screen.CHECK) reportScroll = 0;
         screen = to;
         focus = null;
@@ -195,6 +227,7 @@ final class EqView extends View {
             case GUIDE: drawGuide(); break;
             case CHECK: drawCheck(); break;
             case SETTINGS: drawSettings(); break;
+            case IMPORT: drawImport(); break;
         }
         if (dlgTitle != null) drawDialog();
         if (toast != null && System.currentTimeMillis() < toastUntil) drawToast();
@@ -216,6 +249,9 @@ final class EqView extends View {
         if (screen == Screen.AUDIOGRAM) return editCell;
         return "primary";
     }
+
+    /** L1: the title with the Configs home button (every screen but the list itself). */
+    private void head(String title) { u.header(title, () -> go(Screen.CONFIGS)); }
 
     /** Update pill + the right-hand header text (model, or what was read when). */
     private void headerRight(String text) {
@@ -260,11 +296,11 @@ final class EqView extends View {
             drawConfigList(y0);
             drawConfigPanel(configs.get(sel), 336, y0, u.W - 356, 348);
         }
-        footer("Read-only here. Nothing on the player changes.",
-            new String[]{"Settings", "Export all", showBands ? "Show curve" : "Show bands",
+        footer("Nothing changes here. Put on player and Import only ever add new configs.",
+            new String[]{"Settings", "Import / export", showBands ? "Show curve" : "Show bands",
                 hasEntry() ? "Last audiogram" : "New from audiogram"},
-            new String[]{"settings", "export", "bands", "primary"},
-            new Runnable[]{() -> go(Screen.SETTINGS), configs == null || configs.isEmpty() ? null : a::exportAll,
+            new String[]{"settings", "import", "bands", "primary"},
+            new Runnable[]{() -> go(Screen.SETTINGS), this::openImport,
                 configs == null || configs.isEmpty() ? null : () -> { showBands = !showBands; invalidate(); },
                 () -> go(Screen.AUDIOGRAM)});
     }
@@ -420,7 +456,7 @@ final class EqView extends View {
     private static final float GRID_W = 540, LABEL_W = 70, GAP = 5;
 
     private void drawAudiogram() {
-        u.header("Enter your audiogram");
+        head("Enter your audiogram");
         headerRight("dB HL · ▲▼ = 5 dB");
         float x = 20, y = 64, colW = (GRID_W - LABEL_W - (N - 1) * GAP) / N;
         for (int i = 0; i < N; i++) u.label(COL[i], x + LABEL_W + i * (colW + GAP) + colW / 2 - u.labelWidth(COL[i]) / 2, y + 13, Ui.ACCENT);
@@ -532,7 +568,7 @@ final class EqView extends View {
 
     private void drawResult() {
         Audiogram.Result r = result;
-        u.header("Your EQ, calculated");
+        head("Your EQ, calculated");
         headerRight(r.strength + "% · " + (r.bass > 0 ? "bass +" + Check.q(r.bass) : "no bass lift") + " · " + (r.perEar ? "per ear" : "ears averaged"));
         float x = 20, y = 64, tw = 390;
         u.panel(x, y, tw, 348);
@@ -646,7 +682,7 @@ final class EqView extends View {
 
     private void drawGuide() {
         Audiogram.Result r = result;
-        u.header("Enter it on the Eversolo");
+        head("Enter it on the Eversolo");
         headerRight("~10 min · on the Eversolo's EQ screen");
         // B7: steps use the height; the QR (a short link now) gets a bigger box
         float qw = 280, sx = 20, sw = u.W - 20 - qw - 16 - sx, y = 64;
@@ -673,7 +709,7 @@ final class EqView extends View {
         }
         footer("Your result is kept. Leave and come back any time.", new String[]{"Back", "I'm done, check it"},
             new String[]{"back", "primary"},
-            new Runnable[]{() -> go(Screen.RESULT), () -> { go(Screen.CHECK); a.runCheck(); }});
+            new Runnable[]{() -> go(Screen.RESULT), () -> { madeHere = false; go(Screen.CHECK); a.runCheck(); }});
     }
 
     // ---------------------------------------------------------------- S5 check
@@ -681,7 +717,7 @@ final class EqView extends View {
     private void drawCheck() {
         Audiogram.Result r = result;
         String name = checkName != null ? checkName : Guide.configName(r);
-        u.header("Checked against the player");
+        head("Checked against the player");
         headerRight(checkReadAt == null ? name : name + " · read " + checkReadAt);
         float rw = 290, lx = 20, lw = u.W - 20 - rw - 16 - lx, y = 64;
         if (checking) {
@@ -717,9 +753,16 @@ final class EqView extends View {
         u.label("LAST STEP: HOT CHECK", lx + lw + 30, ry + 24, Ui.AMBER);
         u.para("Your most bass-heavy track, loud, with EverSignal's Level page open. HOT lights? EQ GAIN down 1 dB, check again.",
             lx + lw + 30, ry + 30, 14, u.h400, Ui.BODY, rw - 28, 19);
-        footer("Read-only check. Nothing changed.", new String[]{"Open EverSignal", "Show the steps", "Check again"},
-            new String[]{"eversignal", "steps", "primary"},
-            new Runnable[]{a::openEverSignal, () -> go(Screen.GUIDE), () -> { checkName = null; a.runCheck(); }});
+        if (madeHere) {   // L3: made by Put on player: no steps to show, Done goes home with the new config selected
+            footer("Created by EverEQ" + (madeAt != null ? " at " + madeAt : "") + ". Next: Configure output EQ › your output › pick it.",
+                new String[]{"Open EverSignal", "Check again", "Done"}, new String[]{"eversignal", "again", "primary"},
+                new Runnable[]{a::openEverSignal, a::runCheck, () -> go(Screen.CONFIGS)});
+        } else {
+            footer("Read-only check. Nothing changed.", new String[]{"Open EverSignal", "Show the steps", "Check again", "Done"},
+                new String[]{"eversignal", "steps", "again", "primary"},
+                new Runnable[]{a::openEverSignal, () -> go(Screen.GUIDE), () -> { checkName = null; a.runCheck(); },
+                    () -> go(Screen.CONFIGS)});
+        }
     }
 
     private float reportScroll, reportMax;
@@ -777,10 +820,110 @@ final class EqView extends View {
         return true;
     }
 
+    // ---------------------------------------------------------------- 1.0.2 Import / export
+
+    private void openImport() {
+        itemSel = -1; itemFirst = 0;
+        go(Screen.IMPORT);
+        if (players == null && !searching) a.findPlayers();
+    }
+
+    void setItems(ImportSources.Source s, List<ImportSources.Item> list, String error) {
+        if (s != src) return;   // an older read
+        items = list; itemsError = error; itemsLoading = false; itemSel = list != null && list.size() == 1 ? 0 : -1; itemFirst = 0;
+        invalidate();
+    }
+
+    void pickSource(ImportSources.Source s) {
+        src = s; items = null; itemsError = null; itemsLoading = true; itemSel = -1;
+        invalidate();
+        a.readSource(s);
+    }
+
+    private void drawImport() {
+        head("Import an EQ config");
+        float x = 20, w = 300, y = 64;
+        u.label("FROM ANOTHER PLAYER", x, y + 14, Ui.ACCENT);
+        float py = y + 26;
+        if (searching) {
+            u.text("Looking on your network…", x, py + 24, 15, u.h500, Ui.BODY, w);
+            py += 40;
+        } else if (players != null) {
+            if (players.isEmpty()) { u.fitText("No other player found.", x, py + 24, 15, u.h400, Ui.SUB, w); py += 36; }
+            for (int i = 0; i < Math.min(3, players.size()); i++) {
+                ImportSources.Source s = players.get(i);
+                u.pill(s.label, x, py, s == src, "player:" + i, () -> pickSource(s));
+                py += 44;
+            }
+        }
+        float pw = u.pill("Search again", x, py, false, "search", searching ? null : (Runnable) a::findPlayers);
+        u.pill("Type an address", x + pw + 8, py, false, "type", a::typeAddress);
+        py += 60;
+        u.label("FROM A FILE", x, py + 14, Ui.ACCENT);
+        py += 26;
+        if (filesReading) {
+            u.text("Reading Download…", x, py + 24, 15, u.h500, Ui.BODY, w);
+        } else if (fileSources == null) {
+            u.pill("Files in Download", x, py, false, "files", a::readFiles);
+        } else if (fileSources.isEmpty()) {
+            u.para("No EverEQ exports in Download. Put a file from Export all in Download › EverEQ on this player.",
+                x, py + 4, 14, u.h400, Ui.SUB, w, 19);
+        } else {
+            for (int i = 0; i < Math.min(3, fileSources.size()); i++) {
+                ImportSources.Source s = fileSources.get(i);
+                u.pill(s.label, x, py, s == src, "file:" + i, () -> pickSource(s));
+                py += 44;
+            }
+        }
+
+        float rx = 336, rw = u.W - 20 - rx;
+        u.panel(rx, y, rw, 348);
+        if (src == null) {
+            u.label("PICK A SOURCE", rx + 16, y + 26, Ui.ACCENT);
+            u.para("Another Eversolo on your network, or a file from Export all. EverEQ reads its EQ configs, you pick one, "
+                + "and it becomes a NEW config on this player. Nothing on the other player changes.",
+                rx + 16, y + 36, 15, u.h400, Ui.BODY, rw - 32, 21);
+        } else {
+            u.label(src.label.toUpperCase(java.util.Locale.US), rx + 16, y + 26, Ui.ACCENT);
+            if (itemsLoading) u.text("Reading its EQ configs…", rx + 16, y + 60, 15, u.h500, Ui.BODY, rw - 32);
+            else if (itemsError != null) u.para(itemsError, rx + 16, y + 40, 15, u.h400, Ui.BODY, rw - 32, 21);
+            else if (items != null && items.isEmpty()) u.text("No EQ configs there.", rx + 16, y + 60, 15, u.h400, Ui.SUB, rw - 32);
+            else if (items != null) {
+                int n = items.size();
+                itemFirst = Math.max(0, Math.min(itemFirst, Math.max(0, n - ITEM_MAX)));
+                for (int k = 0; k < Math.min(ITEM_MAX, n - itemFirst); k++) {
+                    int i = itemFirst + k;
+                    EqConfigs.Config cf = items.get(i).parsed;
+                    float ry = y + 40 + k * 46;
+                    boolean on = i == itemSel;
+                    u.roundRect(rx + 12, ry, rw - 24, 40, 10, on ? Ui.PANEL_HI : Ui.PANEL);
+                    if (on) u.strokeRect(rx + 13, ry + 1, rw - 26, 38, 10, Ui.ACCENT, 2);
+                    String g = listLabel(cf);
+                    float gw = u.measure(g, 13, u.m400);
+                    u.fitText(cf.name, rx + 26, ry + 26, 16, on ? u.h600 : u.h500, Ui.LIGHT, rw - 24 - 28 - gw - 12);
+                    u.textRight(g, rx + rw - 26, ry + 25, 13, u.m400, on ? Ui.ACCENT : Ui.SUB);
+                    final int idx = i;
+                    u.hit(rx + 12, ry, rw - 24, 40, "item:" + i, () -> { itemSel = idx; invalidate(); });
+                }
+                if (n > ITEM_MAX) {
+                    float by = y + 40 + ITEM_MAX * 46 + 4;
+                    u.text((itemFirst + 1) + "-" + Math.min(n, itemFirst + ITEM_MAX) + " of " + n, rx + 16, by + 20, 13, u.m400, Ui.SUB, 120);
+                    u.pill("More ›", rx + rw - 16 - u.measure("More ›", 15, u.h500) - 28, by, false, "more",
+                        () -> { itemFirst = itemFirst + ITEM_MAX >= n ? 0 : itemFirst + ITEM_MAX; invalidate(); });
+                }
+            }
+        }
+        boolean can = items != null && itemSel >= 0 && itemSel < items.size();
+        footer(importNote != null ? importNote : "Import only ever adds a new config on this player.",
+            new String[]{"Back", "Export all", "Import"}, new String[]{"back", "export", "primary"},
+            new Runnable[]{() -> go(Screen.CONFIGS), a::exportAll,
+                can ? () -> a.importItem(items.get(itemSel), src.label) : null});
+    }
+
     // ---------------------------------------------------------------- Settings
 
     private void drawSettings() {
-        u.header("Settings");
+        head("Settings");
         headerRight("EverEQ " + version);
         float x = 20, w = u.W - 40, y = 64;
         String st = checkStatus != null && System.currentTimeMillis() < checkStatusUntil ? checkStatus : null;
@@ -1029,7 +1172,8 @@ final class EqView extends View {
             case AUDIOGRAM: go(Screen.CONFIGS); break;
             case RESULT: go(Screen.AUDIOGRAM); break;
             case GUIDE: go(Screen.RESULT); break;
-            case CHECK: go(Screen.GUIDE); break;
+            case CHECK: go(madeHere ? Screen.RESULT : Screen.GUIDE); break;   // L4
+            case IMPORT: go(Screen.CONFIGS); break;
             case SETTINGS: go(settingsFrom); break;
         }
     }
