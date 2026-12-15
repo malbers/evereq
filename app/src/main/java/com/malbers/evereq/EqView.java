@@ -998,6 +998,9 @@ final class EqView extends View {
 
     // ---------------------------------------------------------------- dialog + toast
 
+    /** A release-note bullet's headline: up to the first "!" or "?" (60 characters at most), then the rest. */
+    static final java.util.regex.Pattern HEADLINE = java.util.regex.Pattern.compile("^([^.!?]{1,60}[!?]) (.+)$");
+
     private void drawDialog() {
         u.rect(-u.ox / u.s, -u.oy / u.s, u.W + 2 * u.ox / u.s, Ui.H + 2 * u.oy / u.s, 0xE6000000);
         u.hit(-u.ox / u.s, -u.oy / u.s, u.W + 2 * u.ox / u.s, Ui.H + 2 * u.oy / u.s, null, () -> { });   // nothing behind it
@@ -1017,7 +1020,14 @@ final class EqView extends View {
             else if (l.isEmpty()) rows.add(new Object[]{"", 15f, u.h400, Ui.BODY, 0f});
             else {
                 boolean bullet = l.startsWith("• ");
-                List<String> wr = u.wrap(bullet ? l.substring(2) : l, 15, u.h400, cw - (bullet ? 18 : 0));
+                String body = bullet ? l.substring(2) : l;
+                java.util.regex.Matcher hm = HEADLINE.matcher(body);
+                if (bullet && hm.matches()) {   // 1.0.2: "Put on player!" bold on its own row, like a headline
+                    rows.add(new Object[]{"• " + hm.group(1), 15f, u.h600, Ui.LIGHT, 8f});
+                    for (String wl : u.wrap(hm.group(2), 15, u.h400, cw - 18)) rows.add(new Object[]{"  " + wl, 15f, u.h400, Ui.BODY, 0f});
+                    continue;
+                }
+                List<String> wr = u.wrap(body, 15, u.h400, cw - (bullet ? 18 : 0));
                 for (int i = 0; i < wr.size(); i++)
                     rows.add(new Object[]{(bullet ? (i == 0 ? "• " : "  ") : "") + wr.get(i), 15f, u.h400, Ui.BODY, i == 0 ? 4f : 0f});
             }
