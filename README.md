@@ -57,11 +57,11 @@ So I built a free app for two things:
 
 ## What you get
 
-From your hearing test to an EQ on your player, each step its own screen. The **Configs** button top left takes you home from anywhere.
+From your hearing test to an EQ on your player, each step its own screen. The button top left takes you back a step and says where it goes; the gear on the first screen opens Settings.
 
 ### 1. Your EQ configs
 
-Every EQ config on your player, with its curve (left and right), its EQ GAIN and what's switched on: Parametric EQ, FIR, Graphic EQ. **Show bands** lists every band. **Import / export** copies configs in and out ([below](#import-and-export)).
+Every EQ config on your player, with its curve (left and right), its EQ GAIN and what's switched on: Parametric EQ, FIR, Graphic EQ. **Curve | Bands** switches to every band, with a bar behind each gain showing how much it lifts. **Import / export** copies configs in and out ([below](#import-and-export)).
 
 | The curve | Every band |
 |---|---|
@@ -69,7 +69,7 @@ Every EQ config on your player, with its curve (left and right), its EQ GAIN and
 
 ### 2. Enter your audiogram
 
-Nine points per ear: 250, 500, 1k, 1.5k, 2k, 3k, 4k, 6k and 8k Hz, in dB HL, the numbers on your hearing test. Tap a point, then use the **−5 / +5 / Not tested** pills to set it. (If your remote has arrow keys, **▲▼** change a value by 5 dB and **◀▶** move between points.) Your audiogram is drawn as you go.
+Nine points per ear: 250, 500, 1k, 1.5k, 2k, 3k, 4k, 6k and 8k Hz, in dB HL, the numbers on your hearing test. Tap a point, then use the **−5 dB / +5 dB / Not tested** buttons to set it. (If your remote has arrow keys, **▲▼** change a value by 5 dB and **◀▶** move between points.) Your audiogram is drawn as you go.
 
 Choose **gentle (50%)** or **full (100%)**, the **bass lift** (+3, +2 or off), and **each ear its own curve** or **both averaged**.
 
@@ -82,9 +82,9 @@ The 10 bands for each row, all type Peak, with two EQ GAIN values:
 - **START HERE:** about as loud as EQ off. Start here.
 - **Clip-safe:** never clips, but plays quieter.
 
-Tap either one to see what it means. Too quiet? Raise EQ GAIN the same on both rows, 1 dB at a time, never above 0.
+Tap the **?** to see what they mean. Too quiet? Raise EQ GAIN the same on both rows, 1 dB at a time, never above 0.
 
-Then the **HOT check**: play your most bass-heavy track loud. If [EverSignal](https://github.com/malbers/eversignal)'s Level page shows HOT, take EQ GAIN down 1 dB. **Save to Download** keeps a copy on the player.
+Then the **HOT check**: play your most bass-heavy track loud. If [EverSignal](https://github.com/malbers/eversignal)'s Level page shows HOT, take EQ GAIN down 1 dB. **Save a copy** keeps one on the player, in Download › EverEQ.
 
 ### 4. Put it on the player
 
@@ -112,8 +112,8 @@ One thing it can't see is which output uses the config. On **Configure output EQ
 
 The Eversolo's own backup doesn't include EQ. EverEQ does, one config at a time.
 
-- **Export all to Download** saves every config as its own file, named after it: `Download › EverEQ › exports › My Tune 2026-12-15.json`. Keep them as a backup, or copy one to a USB stick for another Eversolo or a friend.
-- **Files in Download** lists every config in the export files on this player. Tap one, then **Import**.
+- **Export** (the Export tab) saves the configs you tick, all of them unless you untick some, each as its own file, named after it: `Download › EverEQ › exports › My Tune 2026-12-15.json`. Keep them as a backup, or copy one to a USB stick for another Eversolo or a friend.
+- **Files in Download** lists every config in the export files on this player. Pick one, then **Import this config**.
 - **From another Eversolo:** have two? Tap **Find on network** (or type its address) and EverEQ lists the other player's configs. It remembers the player for next time.
 
 Only the config you pick is copied, always as a **new** config: EverEQ suggests the original name (with a 2 if it's taken), then reads the copy back and compares it to the original. Nothing on the other player changes. A FIR filter's file isn't part of an export, so FIR is turned off in a copy and EverEQ says so.
@@ -209,11 +209,19 @@ An APK with a different signer did not come from here.
 
 ## Updating
 
-EverEQ checks for a new version once a day when you open it. When there is one, a pill shows at the top right: tap it to see what's new, then **Download**, then **Install**. **Settings › Check for updates** does the same on demand. Turn on **Beta updates** in Settings to get test builds before they're released.
+EverEQ checks for a new version once a day when you open it. When there is one, a pill shows at the top right: tap it to see what's new, then **Download**, then **Install**. **Settings › Updates › Check now** does the same on demand. Turn on **Beta updates** in Settings to get test builds before they're released.
 
 ![EverEQ Settings: Check for updates, Beta updates, Release notes, Send feedback, and About](docs/screenshots/6-settings.jpg)
 
 ## What's new
+
+**1.0.3** (16 December 2026): a whole new look. I focused on functionality first, then did this design pass, to more closely match the Eversolo's own look and feel.
+- **Boosts at a glance!** A bar behind each band's gain shows how much it lifts, in that ear's colour.
+- **No more pop-ups!** You name a new config in EverEQ's own panel, and a green bar tells you when it's on your player.
+- **Pick what you export!** The new Export tab lists every config, all ticked, so you can save just the ones you want.
+- **Choose your path!** Put on player does it for you, or Guide me walks you through it. One **?** explains EQ GAIN and clip-safe.
+- **Lists scroll!** Swipe, use the remote or a mouse wheel to see every config, with no more paging.
+- **My other apps!** Settings now lists my other free Eversolo apps, each with a code to scan.
 
 **1.0.2** (15 December 2026)
 - **Put on player!** EverEQ now makes the EQ config on your Eversolo for you. Keep the suggested name or type your own, and it checks every band after. It only ever adds a new config; it never changes or deletes yours.

@@ -1,7 +1,6 @@
 package com.malbers.evereq;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.text.InputFilter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -54,7 +53,7 @@ public class MainActivity extends Activity implements EqView.Actions {
         float bass = prefs().getFloat("bass", 3f);
         view.bass = bass == 2f ? 2 : bass == 0f ? 0 : 3;
         view.perEar = prefs().getBoolean("per_ear", true);
-        setContentView(view);
+        setContentView(root());
         view.requestFocus();
         immersive();
         restoreScreen();
@@ -64,6 +63,36 @@ public class MainActivity extends Activity implements EqView.Actions {
         checkForUpdate();
         whatsNewAfterUpdate();
         offerInstallerCleanup();
+    }
+
+    /**
+     * 1.0.3: the canvas, plus the sheets' NAME box: a real EditText (so the player's on-screen keyboard works) that
+     * EqView lays over the box it draws. Hidden until a sheet asks for a name.
+     */
+    private View root() {
+        FrameLayout box = new FrameLayout(this);
+        box.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setSelectAllOnFocus(true);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(EqWrite.NAME_MAX)});
+        e.setTextColor(Ui.INK);
+        e.setHighlightColor(0x665FD0E0);
+        e.setBackgroundColor(0x00000000);
+        e.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        e.setOnEditorActionListener((v, id, ev) -> { view.sheetConfirm(); return true; });
+        e.setOnKeyListener((v, code, ev) -> {
+            if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) { view.focusSheetButtons(); return true; }   // on to Cancel / the action
+            if (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) { view.sheetConfirm(); return true; }
+            return false;
+        });
+        e.setVisibility(View.GONE);
+        box.addView(e, new FrameLayout.LayoutParams(1, 1));
+        view.input = e;
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        return box;
     }
 
     @Override protected void onResume() {
@@ -212,27 +241,31 @@ public class MainActivity extends Activity implements EqView.Actions {
     }
 
     /**
-     * Export all (beta.1-4, E2): ONE FILE PER CONFIG, named after it with the date ("Audiogram 50% (best)
-     * 2026-12-15.json"), in Download/EverEQ/exports. Never overwrites: Android adds " (1)" to a name taken the same day.
+     * Export (beta.1-4, E2; 1.0.3: the configs picked on the Export tab): ONE FILE PER CONFIG, named after it with
+     * the date ("Audiogram 50% (best) 2026-12-15.json"), in Download/EverEQ/exports. Never overwrites: Android adds
+     * " (1)" to a name taken the same day. The configs are read fresh from the player, so the files hold its own JSON.
      */
-    @Override public void exportAll() {
+    @Override public void exportConfigs(java.util.Set<Integer> ids) {
         view.toast("Exporting…", 3000);
         background("export", () -> {
             String msg;
+            boolean ok = false;
             try {
                 String body = api.get(EqApi.CONFIG_LIST);
-                List<ImportSources.Item> all = ImportSources.items(body);
-                if (all.isEmpty()) throw new java.io.IOException("no EQ configs in the player's reply");
+                List<ImportSources.Item> picked = ImportSources.picked(ImportSources.items(body), ids);
+                if (picked.isEmpty()) throw new java.io.IOException("none of those configs are in the player's reply");
                 String date = now("yyyy-MM-dd");
-                for (ImportSources.Item it : all)
+                for (ImportSources.Item it : picked)
                     saveOurs(ImportSources.exportName(it.parsed.name, date), ImportSources.exportText(it.raw), "exports", "application/json");
-                msg = "Saved " + all.size() + (all.size() == 1 ? " config" : " configs") + ", one file each, to Download › EverEQ › exports";
+                msg = "Saved " + picked.size() + (picked.size() == 1 ? " config" : " configs") + ", one file each, to Download › EverEQ › exports.";
+                ok = true;
                 ui.post(() -> view.fileItems = null);   // re-read on the next look
             } catch (Exception e) {
                 msg = "Couldn't export: " + e.getMessage();
             }
             final String m = msg;
-            ui.post(() -> view.toast(m, 6000));
+            final boolean good = ok;
+            ui.post(() -> view.exported(good, m));
         });
     }
 
@@ -289,42 +322,18 @@ public class MainActivity extends Activity implements EqView.Actions {
             }
             final String er = err;
             ui.post(() -> {
-                if (er != null) view.toast(er, 6000);
+                if (er != null) view.bar(EqView.Screen.RESULT, Ui.BAR_DANGER, null, er, null);
                 else askName(r, names, EqWrite.suggestName(r, names));
             });
         });
     }
 
-    /** Put on player's name box. */
+    /** Put on player's name sheet (1.0.3: in-app, was an Android dialog). A taken or empty name shows under the box. */
     private void askName(Audiogram.Result r, List<String> names, String text) {
-        askText("Put on player", "EverEQ makes a NEW EQ config on this player with these bands"
-                + (r.perEar ? ", Independent EQ on (an L and an R row)" : "") + " and EQ GAIN " + Check.db(r.start)
-                + ". Your other configs are not changed.\n\nName it (keep the suggestion or type your own):",
-            text, "Create", n -> {
-                String problem = EqWrite.nameProblem(n, names);
-                if (problem != null) { view.toast(problem, 5000); askName(r, names, n); return; }
-                create(r, n);
-            });
-    }
-
-    /** A system text box (so the player's on-screen keyboard works), pre-filled. Cancel left, the action right. */
-    private void askText(String title, String message, String text, String action, java.util.function.Consumer<String> ok) {
-        EditText e = new EditText(this);
-        e.setSingleLine(true);
-        e.setText(text);
-        e.setSelectAllOnFocus(true);
-        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(EqWrite.NAME_MAX)});
-        FrameLayout box = new FrameLayout(this);
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
-        box.setPadding(pad, 0, pad, 0);
-        box.addView(e);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(title)
-            .setMessage(message)
-            .setView(box)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton(action, (d, w) -> ok.accept(e.getText().toString().trim()))
-            .show();
+        view.ask("Put on player", "Makes a **new** EQ config on this player with these bands"
+                + (r.perEar ? ": Independent EQ on (L and R rows) and" : " and") + " EQ gain " + Check.db(r.start)
+                + ". Your other configs are not changed.",
+            text, "Create config", n -> EqWrite.nameProblem(n, names), n -> create(r, n));
     }
 
     /** Add a blank config, save the result into it, read it back and show the check (S5). */
@@ -352,7 +361,8 @@ public class MainActivity extends Activity implements EqView.Actions {
             final EqConfigs.Config c = made;
             final String er = err;
             ui.post(() -> {
-                if (er != null) { view.done("Couldn't finish", java.util.Collections.singletonList(er)); return; }
+                view.closeSheet();
+                if (er != null) { view.bar(EqView.Screen.RESULT, Ui.BAR_DANGER, null, er, null); return; }
                 view.checkName = c.name;
                 prefs().edit().putString("check_name", c.name).apply();
                 view.madeHere = true; view.madeAt = now("HH:mm"); view.selectId = c.id;   // L3 + L2
@@ -360,12 +370,10 @@ public class MainActivity extends Activity implements EqView.Actions {
                 view.checkReadAt = now("HH:mm");
                 view.report = Check.compare(r, c);
                 view.go(EqView.Screen.CHECK);
-                List<String> lines = new ArrayList<>();
-                lines.add(c.name + " is on this player.");
-                lines.add(view.report.allMatch() ? "Checked: everything matches." : "Checked: " + view.report.headline().toLowerCase(Locale.US) + ", see the list.");
-                lines.add("");
-                lines.add("Next: Configure output EQ › your output › pick " + c.name + ".");
-                view.done("Done!", lines);
+                // 1.0.3: a status bar on the check replaces the "Done!" pop-up; the next step is on the screen
+                boolean all = view.report.allMatch();
+                view.bar(EqView.Screen.CHECK, all ? Ui.BAR_OK : Ui.BAR_WARN, c.name, all ? "is on this player."
+                    : "is on this player, but " + view.report.headline().toLowerCase(Locale.US) + ": see the list.", null);
             });
         });
     }
@@ -394,9 +402,9 @@ public class MainActivity extends Activity implements EqView.Actions {
         String last = prefs().getString("import_host", null);
         String self = PhoneLink.homeAddress();
         String start = last != null ? last : self != null ? self.substring(0, self.lastIndexOf('.') + 1) : "192.168.1.";
-        askText("Another player's address", "The other Eversolo's address on your network, e.g. 192.168.1.236 "
-                + "(Settings › Network on that player).", start, "Read", h -> {
-                if (!ImportSources.validHost(h)) { view.toast("That isn't an address like 192.168.1.236.", 5000); return; }
+        view.ask("Another player's address", "The other Eversolo's address on your network, e.g. `192.168.1.236` "
+                + "(Settings › Network on that player).", start, "Read",
+            h -> ImportSources.validHost(h) ? null : "That isn't an address like 192.168.1.236.", h -> {
                 prefs().edit().putString("import_host", h.trim()).apply();
                 background("typed", () -> {
                     ImportSources.Source s = ImportSources.player(h);
@@ -466,20 +474,17 @@ public class MainActivity extends Activity implements EqView.Actions {
             }
             final String er = err;
             ui.post(() -> {
-                if (er != null) view.toast(er, 6000);
+                if (er != null) view.bar(EqView.Screen.IMPORT, Ui.BAR_DANGER, null, er, null);
                 else askImportName(item, from, names, EqWrite.freeName(item.parsed.name, names));
             });
         });
     }
 
+    /** 1.0.3: the in-app Import sheet; `from` names the source file in mono. */
     private void askImportName(ImportSources.Item item, String from, List<String> names, String text) {
-        askText("Import " + item.parsed.name, "Copies \"" + item.parsed.name + "\" from " + from + " into a NEW EQ config on this "
-                + "player. Your other configs are not changed.\n\nName it (keep the suggestion or type your own):",
-            text, "Import", n -> {
-                String problem = EqWrite.nameProblem(n, names);
-                if (problem != null) { view.toast(problem, 5000); askImportName(item, from, names, n); return; }
-                doImport(item, from, n);
-            });
+        view.ask("Import a config", "Copies “" + item.parsed.name + "” from " + from + " into a **new** EQ config on this "
+                + "player. Your other configs are not changed.",
+            text, "Import", n -> EqWrite.nameProblem(n, names), n -> doImport(item, from.replace("`", ""), n));
     }
 
     /** Add a blank config here, pour the original into it, read it back and compare. Then home, with it selected. */
@@ -514,21 +519,28 @@ public class MainActivity extends Activity implements EqView.Actions {
             final EqWrite.Copy c = cp;
             final List<String> d = diffs;
             ui.post(() -> {
-                if (er != null) { view.done("Couldn't finish", java.util.Collections.singletonList(er)); return; }
-                List<String> lines = new ArrayList<>();
-                lines.add(name + " is on this player, copied from " + from + ".");
-                if (d.isEmpty()) lines.add("Everything matches the original: the bands on both rows, EQ GAIN and the switches.");
+                view.closeSheet();
+                if (er != null) { view.bar(EqView.Screen.IMPORT, Ui.BAR_DANGER, null, er, null); return; }
+                // 1.0.3: home with the new config selected and a status bar (was a "Done!" pop-up); what differs,
+                // and EverEQ's notes on the copy, stay one tap away under Details
+                List<String> more = new ArrayList<>();
+                more.add("Copied from " + from + ".");
+                if (d.isEmpty()) more.add("Everything matches the original: the bands on both rows, EQ GAIN and the switches.");
                 else {
-                    lines.add("# Differs from the original");
-                    for (int i = 0; i < Math.min(8, d.size()); i++) lines.add("• " + d.get(i));
-                    if (d.size() > 8) lines.add("• … and " + (d.size() - 8) + " more");
+                    more.add("# Differs from the original");
+                    for (int i = 0; i < Math.min(8, d.size()); i++) more.add("• " + d.get(i));
+                    if (d.size() > 8) more.add("• … and " + (d.size() - 8) + " more");
                 }
-                for (String n : c.notes) lines.add("• " + n);
-                lines.add("");
-                lines.add("Next: Configure output EQ › your output › pick " + name + ".");
+                for (String n : c.notes) more.add("• " + n);
+                more.add("");
+                more.add("Next: Configure output EQ › your output › pick " + name + ".");
                 view.selectId = newId;
                 view.go(EqView.Screen.CONFIGS);
-                view.done("Done!", lines);
+                boolean same = d.isEmpty();
+                view.bar(EqView.Screen.CONFIGS, same ? Ui.BAR_OK : Ui.BAR_WARN, name,
+                    (same ? "is on this player. Everything matches the original."
+                        : "is on this player, but " + d.size() + (d.size() == 1 ? " thing differs" : " things differ") + " from the original.")
+                    + " Next: pick it under Configure output EQ.", (same && c.notes.isEmpty()) ? null : more);
             });
         });
     }
@@ -546,15 +558,18 @@ public class MainActivity extends Activity implements EqView.Actions {
         t.append('\n').append(Guide.qrText(r)).append('\n');
         background("save", () -> {
             String msg;
+            boolean ok = false;
             try {
                 String name = "result-" + now("yyyyMMdd-HHmmss") + ".txt";
                 saveOurs(name, t.toString(), null, "text/plain");
-                msg = "Saved to Download › EverEQ › " + name;
+                msg = "Saved a copy to Download › EverEQ › `" + name + "`.";
+                ok = true;
             } catch (Exception e) {
                 msg = "Couldn't save: " + e.getMessage();
             }
             final String m = msg;
-            ui.post(() -> view.toast(m, 6000));
+            final boolean good = ok;
+            ui.post(() -> view.bar(EqView.Screen.RESULT, good ? Ui.BAR_OK : Ui.BAR_DANGER, null, m, null));
         });
     }
 

@@ -6,21 +6,30 @@ import android.graphics.RectF;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Every EverEQ screen, drawn on one canvas like EverSignal: S1 configs, S2 audiogram entry, S3 result, S4 guided
- * entry, S5 check, Settings, and the notes / confirm dialog. Works by touch and by the remote: the arrows move a
- * focus ring between controls, OK presses, Back goes back. On S2 the arrows edit the audiogram (▲▼ = 5 dB).
- * The view holds what's on screen; MainActivity does the I/O (player reads, saving, updates).
+ * Every EverEQ screen, drawn on one canvas: configs (home), audiogram entry, the result, guided entry, the check,
+ * import / export, settings, and the in-app sheets. 1.0.3 redesign: a 40 px header (back chip or the EVEREQ tag,
+ * title, one line of metadata), the content, a 40 px footer (a reassurance caption left, at most one secondary and one
+ * primary button right), status bars instead of "Done!" pop-ups, sheets instead of Android dialogs, lists that scroll.
+ * Works by touch and by the remote: the arrows move a focus ring between controls, OK presses, Back goes back.
+ * On the audiogram the arrows edit the cells (▲▼ = 5 dB). MainActivity does the I/O.
  */
 final class EqView extends View {
     interface Actions {
         void reloadConfigs();
-        void exportAll();
+        /** 1.0.3: export the configs with these ids, one file each, to Download › EverEQ › exports. */
+        void exportConfigs(Set<Integer> ids);
         void saveResult();
         /** 1.0.2: create a NEW config on the player from the result (asks for a name first). */
         void putOnPlayer();
@@ -42,19 +51,19 @@ final class EqView extends View {
         void checkUpdates();
         void toggleBeta();
         void finishApp();
-        /** 1.0.2: Settings > Send feedback (the screen Settings was opened from goes in the details). */
+        /** 1.0.2: Settings > Feedback (the screen Settings was opened from goes in the details). */
         void feedback(Screen from);
-        /** B8 + B9: the activity remembers the screen and runs the phone link while S4 is up. */
+        /** B8 + B9: the activity remembers the screen and runs the phone link while the guide is up. */
         void screenChanged(Screen s);
     }
 
-    /** B8: the short link the S4 QR carries (null = no home network address found). */
+    /** B8: the short link the guide's QR carries (null = no home network address found). */
     String phoneUrl;
     boolean phoneStarting;
 
     enum Screen {
         CONFIGS("Configs"), AUDIOGRAM("Audiogram"), RESULT("Calculate"), GUIDE("Guide"), CHECK("Check"), SETTINGS("Settings"),
-        IMPORT("Import");
+        IMPORT("Import"), APPS("Apps");
         final String label;
         Screen(String label) { this.label = label; }
     }
@@ -66,15 +75,14 @@ final class EqView extends View {
     Screen screen = Screen.CONFIGS;
     private Screen settingsFrom = Screen.CONFIGS;
 
-    // S1
+    // home
     List<EqConfigs.Config> configs;
     String configsError, readAt, model;
     boolean loading = true;
-    private int sel, listFirst;
+    private int sel;
     private boolean showBands;
-    private static final int LIST_MAX = 5;
 
-    // S2 entry (kept by MainActivity in the app's own storage)
+    // audiogram entry (kept by MainActivity in the app's own storage)
     Double[] left = new Double[9], right = new Double[9];
     int strength = 50;
     double bass = 3;
@@ -87,47 +95,70 @@ final class EqView extends View {
     boolean madeHere;
     String madeAt;
 
-    // 1.0.2 Import
+    // import / export
     List<ImportSources.Source> players;
     /** E2: every config in the export files in Download (null = not read yet). */
     List<ImportSources.Item> fileItems;
     static final ImportSources.Source FILES = new ImportSources.Source(ImportSources.FILES_LABEL, null, null);
     boolean searching, filesReading;
-    String importNote;
     ImportSources.Source src;
     List<ImportSources.Item> items;
     boolean itemsLoading;
     String itemsError;
-    private int itemSel = -1, itemFirst;
-    private static final int ITEM_MAX = 5;
+    private int itemSel = -1;
+    private boolean exportTab;
+    /** 1.0.3: the configs left out of an export (all are in by default). */
+    private final Set<Integer> exportOff = new HashSet<>();
 
-    // S3-S5
+    // result, guide, check
     Audiogram.Result result;
     Check.Report report;
     String checkName, checkError, checkReadAt;
     boolean checking;
     List<EqConfigs.Config> checkPick;
 
-    // Settings + updates
+    // settings + updates
     boolean beta;
     String version = "";
     private String update;
     private int updateColor;
-    static final int UPDATE_OFFER = Ui.GREEN, UPDATE_BUSY = Ui.ACCENT, UPDATE_FAILED = Ui.RED;
+    static final int UPDATE_OFFER = Ui.OK, UPDATE_BUSY = Ui.ACCENT, UPDATE_FAILED = Ui.DANGER;
     private String checkStatus;
     private long checkStatusUntil;
 
-    // dialog (release notes, update offer, confirm) and toast
+    // 1.0.3 status bar (replaces the "Done!" pop-ups): shown at the top of one screen until you leave it
+    private Screen barOn;
+    private int barKind;
+    private String barBold, barText;
+    private List<String> barMore;
+
+    // sheet (release notes, explainers, QR, confirm, name box, busy) and toast
     private String dlgTitle, dlgAction, dlgCancel, dlgQr;
     private List<String> dlgLines;
     private Runnable dlgRun;
-    private float dlgScroll, dlgMax;
+    private boolean dlgWide;
     private String toast;
     private long toastUntil;
+
+    /** 1.0.3: the name box in a sheet is a real EditText laid over the canvas, so the player's keyboard works. */
+    EditText input;
+    private java.util.function.Function<String, String> inputOk;
+    private java.util.function.Consumer<String> inputDone;
+    private String inputError;
+    private final RectF inputAt = new RectF();
 
     // remote focus
     private String focus;
     private boolean keyMode;
+
+    // scrolling areas (id -> offset), registered while drawing
+    private final Map<String, Float> offs = new HashMap<>();
+    private final Map<String, Integer> wantRow = new HashMap<>();
+    private static final class Area {
+        final String id; final RectF r; final float max;
+        Area(String id, RectF r, float max) { this.id = id; this.r = r; this.max = max; }
+    }
+    private final List<Area> areas = new ArrayList<>();
 
     EqView(Context ctx, Actions actions) {
         super(ctx);
@@ -143,7 +174,7 @@ final class EqView extends View {
         configs = list; configsError = error; readAt = at; loading = false;
         if (list != null && sel >= list.size()) sel = 0;
         if (list != null && selectId != null) {   // L2: a config EverEQ just made
-            for (int i = 0; i < list.size(); i++) if (list.get(i).id == selectId) { sel = i; listFirst = Math.max(0, i - LIST_MAX + 1); }
+            for (int i = 0; i < list.size(); i++) if (list.get(i).id == selectId) { sel = i; wantRow.put("cfg", i); }
             selectId = null;
         }
         invalidate();
@@ -155,54 +186,116 @@ final class EqView extends View {
 
     void toast(String text, long ms) { toast = text; toastUntil = System.currentTimeMillis() + ms; invalidate(); postInvalidateDelayed(ms + 50); }
 
-    void showNotes(String title, List<String> lines, String action, Runnable run) {
-        dlgTitle = title; dlgLines = lines; dlgAction = action; dlgRun = run; dlgCancel = "Close"; dlgScroll = 0;
-        focus = action != null ? "dlg:action" : "dlg:cancel";
+    /** 1.0.3: a status bar at the top of that screen (ok / warn / danger), with an optional Details sheet. */
+    void bar(Screen on, int kind, String bold, String text, List<String> more) {
+        barOn = on; barKind = kind; barBold = bold; barText = text; barMore = more;
         invalidate();
+    }
+
+    void showNotes(String title, List<String> lines, String action, Runnable run) {
+        openSheet(title, lines, action, run, "Close", null, true);
+        focus = action != null ? "dlg:action" : "dlg:cancel";
     }
 
     /** A confirm: the safe choice (Cancel) has the focus, so the remote's OK cancels. */
     void confirm(String title, String message, String action, Runnable run) {
+        openSheet(title, split(message), action, run, "Cancel", null, false);
+        focus = "dlg:cancel";
+    }
+
+    /** beta.1-4: a working sheet with no buttons ("Importing …"); replaced when the work ends. */
+    void busy(String title, String message) {
+        List<String> l = new ArrayList<>();
+        l.add(message);
+        openSheet(title, l, null, null, null, null, false);
+        focus = null;
+    }
+
+    /** B15: a short message with a QR to a web page (read on the phone), and Close. */
+    void showQr(String title, String message, String url) {
+        openSheet(title, split(message), null, null, "Close", url, true);
+        focus = "dlg:cancel";
+    }
+
+    /**
+     * 1.0.3: a sheet with a NAME box (replaces the Android dialog): title, explanation, the box pre-filled with the
+     * suggestion, Cancel and the action. ok returns a problem to show under the box, or null to close.
+     */
+    void ask(String title, String message, String value, String action, java.util.function.Function<String, String> check,
+             java.util.function.Consumer<String> ok) {
+        openSheet(title, split(message), action, () -> { }, "Cancel", null, false);
+        inputOk = check; inputDone = ok; inputError = null;
+        if (input != null) {
+            input.setText(value);
+            input.setVisibility(View.VISIBLE);
+            input.selectAll();
+            input.requestFocus();
+            inputAt.setEmpty();
+        }
+        focus = "dlg:action";
+    }
+
+    private static List<String> split(String message) {
         List<String> lines = new ArrayList<>();
         for (String l : message.split("\n")) lines.add(l);
-        dlgTitle = title; dlgLines = lines; dlgAction = action; dlgRun = run; dlgCancel = "Cancel"; dlgScroll = 0;
-        focus = "dlg:cancel";
-        invalidate();
+        return lines;
     }
 
-    /** beta.1-4: a working pop-up with no buttons ("Importing …"); replaced by done() when the work ends. */
-    void busy(String title, String message) {
-        List<String> lines = new ArrayList<>();
-        lines.add(message);
-        dlgTitle = title; dlgLines = lines; dlgAction = null; dlgRun = null; dlgCancel = null; dlgQr = null; dlgScroll = 0;
-        focus = null;
-        invalidate();
-    }
-
-    /** beta.1-4 (Michael): the end of Put on player / Import: "Done!" (or what went wrong) and one OK. */
-    void done(String title, List<String> lines) {
-        dlgTitle = title; dlgLines = lines; dlgAction = null; dlgRun = null; dlgCancel = "OK"; dlgQr = null; dlgScroll = 0;
-        focus = "dlg:cancel";
+    private void openSheet(String title, List<String> lines, String action, Runnable run, String cancel, String qr, boolean wide) {
+        hideInput();
+        dlgTitle = title; dlgLines = lines; dlgAction = action; dlgRun = run; dlgCancel = cancel; dlgQr = qr; dlgWide = wide;
+        offs.put("dlg", 0f);
         invalidate();
     }
 
     boolean dialogOpen() { return dlgTitle != null; }
 
-    private void closeDialog() { dlgTitle = null; dlgLines = null; dlgRun = null; dlgQr = null; focus = null; invalidate(); }
+    private void closeDialog() { hideInput(); dlgTitle = null; dlgLines = null; dlgRun = null; dlgQr = null; focus = null; invalidate(); }
 
-    /** B15: a short message with a QR to a web page (read on the phone), and Close. */
-    void showQr(String title, String message, String url) {
-        List<String> lines = new ArrayList<>();
-        for (String l : message.split("\n")) lines.add(l);
-        dlgTitle = title; dlgLines = lines; dlgAction = null; dlgRun = null; dlgCancel = "Close"; dlgQr = url; dlgScroll = 0;
-        focus = "dlg:cancel";
+    /** Closes whatever sheet is open (MainActivity: the busy sheet when the work ends). */
+    void closeSheet() { closeDialog(); }
+
+    private void hideInput() {
+        inputOk = null; inputDone = null; inputError = null;
+        if (input != null && input.getVisibility() == View.VISIBLE) {
+            input.setVisibility(View.GONE);
+            android.view.inputmethod.InputMethodManager im =
+                (android.view.inputmethod.InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (im != null) im.hideSoftInputFromWindow(input.getWindowToken(), 0);
+            requestFocus();
+        }
+    }
+
+    /** The sheet's action (also the keyboard's Done key). */
+    void sheetConfirm() {
+        if (dlgTitle == null) return;
+        if (inputOk != null) {
+            String text = input == null ? "" : input.getText().toString().trim();
+            String problem = inputOk.apply(text);
+            if (problem != null) { inputError = problem; invalidate(); return; }
+            java.util.function.Consumer<String> done = inputDone;
+            closeDialog();
+            if (done != null) done.accept(text);
+            return;
+        }
+        Runnable r = dlgRun;
+        closeDialog();
+        if (r != null) r.run();
+    }
+
+    /** ▼ from the name box: on to the sheet's buttons. */
+    void focusSheetButtons() {
+        requestFocus();
+        keyMode = true;
+        focus = "dlg:action";
         invalidate();
     }
 
     void go(Screen to) {
-        if (to == Screen.SETTINGS && screen != Screen.SETTINGS) settingsFrom = screen;
+        if (to == Screen.SETTINGS && screen != Screen.SETTINGS && screen != Screen.APPS) settingsFrom = screen;
         if (to == Screen.CONFIGS && screen != Screen.CONFIGS) { loading = true; a.reloadConfigs(); }   // L2: always fresh
-        if (to == Screen.CHECK) reportScroll = 0;
+        if (to == Screen.CHECK) offs.put("report", 0f);
+        if (barOn != null && to != barOn) barOn = null;
         screen = to;
         focus = null;
         a.screenChanged(to);
@@ -237,10 +330,14 @@ final class EqView extends View {
         go(Screen.RESULT);
     }
 
-    // ================================================================ drawing
+    // ================================================================ frame
+
+    private static final float CT = 64, CB = 336, FOOT_Y = 344;
+    private float xr() { return u.W - Ui.PAD; }
 
     @Override protected void onDraw(Canvas c) {
         u.begin(c, getWidth(), getHeight());
+        areas.clear();
         switch (screen) {
             case CONFIGS: drawConfigs(); break;
             case AUDIOGRAM: drawAudiogram(); break;
@@ -249,13 +346,14 @@ final class EqView extends View {
             case CHECK: drawCheck(); break;
             case SETTINGS: drawSettings(); break;
             case IMPORT: drawImport(); break;
+            case APPS: drawApps(); break;
         }
-        if (dlgTitle != null) drawDialog();
         if (toast != null && System.currentTimeMillis() < toastUntil) drawToast();
+        if (dlgTitle != null) drawSheet();
         if (keyMode) {
             if (focus == null || hit(focus) == null) focus = defaultFocus();
             Ui.Hit h = hit(focus);
-            if (h != null) u.focusRing(h.r);
+            if (h != null && !(input != null && input.hasFocus())) u.focusRing(h.r);
         }
     }
 
@@ -266,90 +364,204 @@ final class EqView extends View {
     }
 
     private String defaultFocus() {
-        if (dlgTitle != null) return dlgRun != null && !"Cancel".equals(dlgCancel) ? "dlg:action" : "dlg:cancel";
-        if (screen == Screen.AUDIOGRAM) return editCell;
-        return "primary";
-    }
-
-    /** L1: the title with the Configs home button (every screen but the list itself). */
-    private void head(String title) { u.header(title, () -> go(Screen.CONFIGS)); }
-
-    /** Update pill + the right-hand header text (model, or what was read when). */
-    private void headerRight(String text) {
-        float xr = u.W - 20;
-        if (update != null) {
-            float w = u.measure(update, 14, u.h600) + 28;
-            u.roundRect(xr - w, 19, w, 30, 15, Ui.TAG_BG);
-            u.centered(update, xr - w, 19, w, 30, 14, u.h600, updateColor);
-            u.hit(xr - w, 13, w, 42, "update", a::update);
-            xr -= w + 14;
+        if (dlgTitle != null) {
+            if (inputOk != null) return "dlg:action";
+            return dlgRun != null && !"Cancel".equals(dlgCancel) ? "dlg:action" : "dlg:cancel";
         }
-        if (text != null) u.textRight(text, xr, 40, 14, u.m400, Ui.MID);
+        if (screen == Screen.AUDIOGRAM) return editCell;
+        if (hit("primary") != null) return "primary";
+        for (Ui.Hit h : u.hits) if (h.key != null) return h.key;
+        return null;
     }
 
-    private static final float FOOT_Y = 420;
-
-    private void footNote(String t, float maxW) { u.fitText(t, 20, 447, 14, u.h400, Ui.SUB, maxW); }
-
-    /** Footer: note bottom left, buttons bottom right, primary (key "primary") furthest right. */
-    private void footer(String note, String[] labels, String[] keys, Runnable[] runs) {
-        float rw = u.rowWidth(labels);
-        footNote(note, u.W - 40 - rw - 20);
-        u.buttonRow(u.W - 20, FOOT_Y, labels, keys, runs);
+    /** Where Back (and the back chip) goes from this screen. */
+    private Screen backTarget() {
+        switch (screen) {
+            case AUDIOGRAM: case IMPORT: return Screen.CONFIGS;
+            case RESULT: return Screen.AUDIOGRAM;
+            case GUIDE: return Screen.RESULT;
+            case CHECK: return madeHere ? Screen.RESULT : Screen.GUIDE;   // L4
+            case SETTINGS: return settingsFrom;
+            case APPS: return Screen.SETTINGS;
+            default: return null;
+        }
     }
 
-    // ---------------------------------------------------------------- S1 configs
+    /** The back chip names the screen it goes to (Michael 12/16: the real previous screen). */
+    static String chipLabel(Screen s) {
+        switch (s) {
+            case AUDIOGRAM: return "Audiogram";
+            case RESULT: return "Results";
+            case GUIDE: return "Steps";
+            case CHECK: return "Check";
+            case SETTINGS: return "Settings";
+            case IMPORT: return "Import / export";
+            default: return "Configs";
+        }
+    }
+
+    /** Header with the back chip (every screen but home). Returns where the title ends. */
+    private float head(String title) {
+        Screen to = backTarget();
+        String l = chipLabel(to == null ? Screen.CONFIGS : to);
+        float cw = 12 + 16 + 6 + u.measure(l, 14, u.s600) + 16;
+        u.strokeRect(Ui.PAD, 16, cw, Ui.CTRL_H, Ui.R, Ui.LINE, 1.5f);
+        u.icon(Ui.Icon.CHEVRON_LEFT, Ui.PAD + 12, 28, 16, Ui.INK);
+        u.middle(l, Ui.PAD + 34, 16, Ui.CTRL_H, 14, u.s600, Ui.INK, 200);
+        u.hit(Ui.PAD, 16, cw, Ui.CTRL_H, "back", this::back);
+        float tx = Ui.PAD + cw + 12;
+        u.middle(title, tx, 16, Ui.CTRL_H, 20, u.s600, Ui.INK, 420);
+        return tx + u.measure(title, 20, u.s600);
+    }
+
+    /** Home's header: the small EVEREQ label and the title. */
+    private void headHome(String title) {
+        u.label("EVEREQ", Ui.PAD, 40, Ui.MUTED);
+        u.middle(title, Ui.PAD + u.labelWidth("EVEREQ") + 12, 16, Ui.CTRL_H, 20, u.s600, Ui.INK, 400);
+    }
+
+    /** The right side of the header: the update pill (when there is one) and one line of mono metadata, ending at xr. */
+    private void headerRight(String text, float xr) {
+        if (text != null) {
+            u.middle(text, xr - u.measure(text, 12, u.m400), 16, Ui.CTRL_H, 12, u.m400, Ui.MUTED, 400);
+            xr -= u.measure(text, 12, u.m400) + 12;
+        }
+        if (update != null) {
+            float w = u.measure(update, 13, u.s600) + 24;
+            u.strokeRect(xr - w, 21, w, 30, Ui.R, Ui.LINE, 1.5f);
+            u.centered(update, xr - w, 21, w, 30, 13, u.s600, updateColor);
+            u.hit(xr - w, 16, w, 40, "update", a::update);
+        }
+    }
+
+    /** Footer: the caption bottom left (two lines at most), a secondary then the primary bottom right. */
+    private void footer(String note, String sec, Ui.Icon secIcon, String secKey, Runnable secRun,
+                        String pri, Ui.Icon priIcon, Runnable priRun) {
+        footerMany(note, sec == null ? new String[0] : new String[]{sec}, new Ui.Icon[]{secIcon}, new String[]{secKey},
+            new Runnable[]{secRun}, pri, priIcon, priRun);
+    }
+
+    /** Secondaries in reading order (the last one sits next to the primary). */
+    private void footerMany(String note, String[] secs, Ui.Icon[] secIcons, String[] secKeys, Runnable[] secRuns,
+                        String pri, Ui.Icon priIcon, Runnable priRun) {
+        float x = xr();
+        if (pri != null) { x -= u.buttonWidth(pri, priIcon); u.button(pri, priIcon, x, FOOT_Y, true, "primary", priRun); x -= 8; }
+        for (int i = secs.length - 1; i >= 0; i--) {
+            x -= u.buttonWidth(secs[i], secIcons[i]);
+            u.button(secs[i], secIcons[i], x, FOOT_Y, false, secKeys[i], secRuns[i]);
+            x -= 8;
+        }
+        if (note == null || note.isEmpty()) return;
+        float maxW = x - Ui.PAD - 16;
+        List<String> lines = u.wrap(note, 12, u.s400, maxW);
+        if (lines.size() == 1) u.middle(note, Ui.PAD, FOOT_Y, Ui.CTRL_H, 12, u.s400, Ui.MUTED, maxW);
+        else {
+            u.text(lines.get(0), Ui.PAD, FOOT_Y + 17, 12, u.s400, Ui.MUTED, maxW);
+            StringBuilder rest = new StringBuilder();
+            for (int i = 1; i < lines.size(); i++) rest.append(i > 1 ? " " : "").append(lines.get(i));
+            u.text(rest.toString(), Ui.PAD, FOOT_Y + 33, 12, u.s400, Ui.MUTED, maxW);
+        }
+    }
+
+    /** The status bar for this screen, if any; returns the content top below it. */
+    private float drawBar(float y) {
+        if (barOn != screen || barText == null) return y;
+        float w = xr() - Ui.PAD, pw = barMore != null ? u.pillWidth("Details") + 12 : 0;
+        float h = u.statusBar(Ui.PAD, y, w - pw, barKind, barBold, barText);
+        if (barMore != null) {
+            float px = xr() - u.pillWidth("Details");
+            final List<String> more = barMore;
+            u.pill("Details", px, y + (h - 30) / 2, "bar:more", () -> showNotes(barBold != null ? barBold : "Details", more, null, null));
+        }
+        return y + h + 8;
+    }
+
+    // ---------------------------------------------------------------- scrolling
+
+    private float off(String id) { Float f = offs.get(id); return f == null ? 0 : f; }
+
+    /** Registers a scrolling area (for drag, wheel and remote), clamps and returns its offset. */
+    private float scrollArea(String id, float x, float y, float w, float h, float content) {
+        float max = Math.max(0, content - h);
+        float o = Math.max(0, Math.min(off(id), max));
+        offs.put(id, o);
+        areas.add(new Area(id, new RectF(u.X(x), u.Y(y), u.X(x + w), u.Y(y + h)), max));
+        return o;
+    }
+
+    /** Keeps row i of a list (rows every step, rowH tall) inside its area, when the remote asked for it. */
+    private void keepVisible(String id, float step, float rowH, float areaH) {
+        Integer i = wantRow.remove(id);
+        if (i == null) return;
+        float top = i * step, o = off(id);
+        if (top < o) o = top;
+        if (top + rowH > o + areaH) o = top + rowH - areaH;
+        offs.put(id, o);
+    }
+
+    private void clip(float x, float y, float w, float h) {
+        u.c.save();
+        u.c.clipRect(u.X(x), u.Y(y), u.X(x + w), u.Y(y + h));
+    }
+
+    /** Only rows that show take taps and remote focus. */
+    private void rowHit(float x, float y, float w, float h, float top, float bottom, String key, Runnable r) {
+        float t = Math.max(y, top), b = Math.min(y + h, bottom);
+        if (b - t >= Math.min(h, 24)) u.hit(x, t, w, b - t, key, r);
+    }
+
+    // ---------------------------------------------------------------- home: the configs
 
     private void drawConfigs() {
-        u.header("EQ configs on this player");
-        headerRight(model);
-        float y0 = 64;
+        headHome("EQ configs");
+        float gx = xr() - 40;
+        u.iconButton(Ui.Icon.GEAR, gx, 16, 40, "settings", () -> go(Screen.SETTINGS));
+        headerRight(model, gx - 8);
+        float y0 = drawBar(CT);
         if (loading) {
-            u.text("Reading the EQ configs…", 20, 100, 17, u.h500, Ui.BODY, 600);
+            u.text("Reading the EQ configs…", Ui.PAD, y0 + 24, 14, u.s500, Ui.MUTED, 600);
         } else if (configs == null) {
-            u.panel(20, y0, u.W - 40, 140);
-            u.label("COULDN'T READ THE EQ CONFIGS", 36, y0 + 30, Ui.AMBER);
-            u.para(configsError == null ? "The player didn't answer." : configsError, 36, y0 + 40, 16, u.h400, Ui.BODY, u.W - 80, 22);
-            u.pill("Try again", 36, y0 + 96, false, "retry", () -> { loading = true; invalidate(); a.reloadConfigs(); });
+            float w = xr() - Ui.PAD;
+            u.card(Ui.PAD, y0, w, 120);
+            u.label("COULDN'T READ THE EQ CONFIGS", Ui.PAD + 16, y0 + 24, Ui.DANGER);
+            u.para(configsError == null ? "The player didn't answer." : configsError, Ui.PAD + 16, y0 + 30, 14, u.s400, Ui.INK, w - 32, 20);
+            u.pill("Try again", Ui.PAD + 16, y0 + 78, "retry", () -> { loading = true; invalidate(); a.reloadConfigs(); });
         } else if (configs.isEmpty()) {
-            u.text("No EQ configs on this player yet.", 20, 100, 17, u.h500, Ui.BODY, 600);
+            u.text("No EQ configs on this player yet.", Ui.PAD, y0 + 24, 14, u.s500, Ui.MUTED, 600);
         } else {
             drawConfigList(y0);
-            drawConfigPanel(configs.get(sel), 336, y0, u.W - 356, 348);
+            drawConfigCard(configs.get(sel), Ui.PAD + 250 + 8, y0, xr() - (Ui.PAD + 250 + 8), CB - y0);
         }
-        footer("Your configs are never changed or deleted.",
-            new String[]{"Settings", "Import / export", showBands ? "Show curve" : "Show bands",
-                hasEntry() ? "Last audiogram" : "New from audiogram"},
-            new String[]{"settings", "import", "bands", "primary"},
-            new Runnable[]{() -> go(Screen.SETTINGS), this::openImport,
-                configs == null || configs.isEmpty() ? null : () -> { showBands = !showBands; invalidate(); },
-                () -> go(Screen.AUDIOGRAM)});
+        footer("Your configs are never changed or deleted.", "Import / export", Ui.Icon.SWAP, "import", this::openImport,
+            "New from audiogram", Ui.Icon.PLUS, () -> go(Screen.AUDIOGRAM));
     }
 
+    private static final float ROW = 40, STEP = 48;
+
     private void drawConfigList(float y0) {
-        int n = configs.size(), max = LIST_MAX;
-        // B2: the window follows the remote's selection, and a finger can drag it
-        if (keyMode && sel < listFirst) listFirst = sel;
-        if (keyMode && sel >= listFirst + max) listFirst = sel - max + 1;
-        listFirst = Math.max(0, Math.min(listFirst, Math.max(0, n - max)));
-        int first = listFirst;
-        for (int k = 0; k < Math.min(max, n); k++) {
-            int i = first + k;
+        float x = Ui.PAD, w = 250;
+        u.label("ON THIS PLAYER", x, y0 + 12, Ui.MUTED);
+        float top = y0 + 24, bottom = CB - 24, h = bottom - top;
+        int n = configs.size();
+        keepVisible("cfg", STEP, ROW, h);
+        float o = scrollArea("cfg", x, top, w, h, n * STEP - 8);
+        clip(x - 4, top, w + 8, h);
+        for (int i = 0; i < n; i++) {
+            float y = top + i * STEP - o;
+            if (y > bottom || y + ROW < top) continue;
             EqConfigs.Config cf = configs.get(i);
-            float y = y0 + k * 60;
             boolean on = i == sel;
-            u.roundRect(20, y, 300, 52, 12, on ? Ui.PANEL_HI : Ui.PANEL);
-            if (on) u.strokeRect(21, y + 1, 298, 50, 12, Ui.ACCENT, 2);
-            else u.strokeRect(20.5f, y + 0.5f, 299, 51, 12, Ui.EDGE, 1);
+            u.row(x, y, w, ROW, on);
             String g = listLabel(cf);
-            float gw = u.measure(g, 13, u.m400);
-            u.fitText(cf.name, 34, y + 32, 17, on ? u.h600 : u.h500, Ui.LIGHT, 300 - 28 - gw - 12);
-            u.textRight(g, 306, y + 31, 13, u.m400, on ? Ui.ACCENT : Ui.SUB);
+            float gw = u.measure(g, 12, u.m400);
+            u.middle(cf.name, x + 12, y, ROW, 14, on ? u.s600 : u.s400, Ui.INK, w - 24 - gw - 8);
+            u.middle(g, x + w - 12 - gw, y, ROW, 12, u.m400, Ui.MUTED, gw + 2);
             final int idx = i;
-            u.hit(20, y, 300, 52, "cfg:" + i, () -> { sel = idx; invalidate(); });
+            rowHit(x, y, w, ROW, top, bottom, "cfg:" + i, () -> { sel = idx; invalidate(); });
         }
-        String more = n > max ? " · drag for more" : "";
-        u.text(n + (n == 1 ? " config" : " configs") + " · read " + readAt + more, 22, y0 + Math.min(max, n) * 60 + 14, 13, u.m400, Ui.SUB, 300);
+        if (o < n * STEP - 8 - h - 1) u.fadeBottom(x - 4, bottom - 28, w + 8, 28, Ui.BG);
+        u.c.restore();
+        u.text(n + (n == 1 ? " config" : " configs") + " · read " + readAt, x, CB - 4, 12, u.m400, Ui.MUTED, w);
     }
 
     /** B1: what actually shapes the sound: the Parametric EQ GAIN when its bands are on, else what else is on. */
@@ -371,58 +583,90 @@ final class EqView extends View {
         return true;
     }
 
-    private void drawConfigPanel(EqConfigs.Config cf, float x, float y, float w, float h) {
-        u.panel(x, y, w, h);
+    private void drawConfigCard(EqConfigs.Config cf, float x, float y, float w, float h) {
+        u.card(x, y, w, h);
+        float ix = x + 16, iw = w - 32;
+        float segW = u.segmentedWidth(new String[]{"Curve", "Bands"});
+        u.segmented(x + w - 16 - segW, y + 12, 34, new String[]{"Curve", "Bands"}, showBands ? 1 : 0, "view:",
+            i -> { showBands = i == 1; invalidate(); });
+        u.text(cf.name, ix, y + 12 + 17, 16, u.s600, Ui.INK, iw - segW - 12);
+        // legend: ✕ Left solid, ○ Right dashed, then EQ gain and what else is on
+        float ly = y + 12 + 22 + 13, lx = ix;
         boolean on = cf.eqOnLeft || cf.eqOnRight;
-        String status = !on ? "Parametric EQ off" : cf.independent ? "Parametric EQ · L + R" : "Parametric EQ · one curve";
-        u.badge(status, x + 16, y + 12, on ? Ui.AMBER : Ui.SUB);
-        String name = cf.name.toUpperCase(Locale.ROOT);
-        float nw = Math.min(u.labelWidth(name), w * 0.45f);
-        u.label(name, x + w - 16 - nw, y + 33, Ui.ACCENT);
-        float cy = y + 56, ch = h - 56 - 52;
-        if (showBands) bandTable(cf, x + 16, cy, w - 32);
-        else {
-            // B3: bands set but Parametric EQ switched off: draw them dimmed, and say so
-            boolean dim = !on && !flat(cf);
-            curves(x + 16, cy, w - 32, ch, cf.left, cf.independent ? cf.right : null, dim);
-            if (dim) u.text("Bands set, but Parametric EQ is switched off", x + 16, cy + 16, 14, u.h500, Ui.SUB, w - 32);
+        u.swatch(lx, ly - 4, 14, Ui.EAR_L, false);
+        lx += 19;
+        u.text("Left", lx, ly, 12.5f, u.s400, Ui.MUTED, 60);
+        lx += u.measure("Left", 12.5f, u.s400) + 10;
+        if (cf.independent) {
+            u.swatch(lx, ly - 4, 14, Ui.EAR_R, true);
+            lx += 19;
+            u.text("Right", lx, ly, 12.5f, u.s400, Ui.MUTED, 60);
+            lx += u.measure("Right", 12.5f, u.s400) + 6;
         }
-        float ly = y + h - 18;
-        float lx = x + 16;
-        lx += legend("✕ Left", "solid", Ui.BLUE, lx, ly);
-        if (cf.independent) lx += legend("○ Right", "dashed", Ui.ORANGE, lx, ly);
-        String g = "EQ GAIN " + Check.db(cf.eqGainLeft) + (cf.independent && Math.abs(cf.eqGainLeft - cf.eqGainRight) > 0.05
-            ? " / " + Check.db(cf.eqGainRight) : "");
+        u.text("·", lx, ly, 12.5f, u.s400, Ui.MUTED, 10);
+        lx += 10;
+        u.text("EQ gain", lx, ly, 12.5f, u.s400, Ui.MUTED, 60);
+        lx += u.measure("EQ gain", 12.5f, u.s400) + 5;
+        String g = Check.db(cf.eqGainLeft) + (cf.independent && Math.abs(cf.eqGainLeft - cf.eqGainRight) > 0.05 ? " / " + Check.db(cf.eqGainRight) : "");
+        u.text(g, lx, ly, 12.5f, u.m500, Ui.INK, Math.max(40, (x + w - 16 - segW - 12) - lx));
+        lx += u.measure(g, 12.5f, u.m500) + 6;
         List<String> extra = new ArrayList<>();
+        if (!on) extra.add("Parametric EQ off");
         if (cf.graphicOn) extra.add("Graphic EQ on");
         if (cf.firOn) extra.add("FIR on");
         if (cf.loudnessOn) extra.add("Loudness on");
-        if (!extra.isEmpty()) g += " · " + String.join(", ", extra);
-        u.fitText(g, lx, ly, 14, u.m400, Ui.BODY, x + w - 16 - lx);
-    }
-
-    private float legend(String who, String how, int col, float x, float baseline) {
-        u.text(who, x, baseline, 14, u.h700, col, 200);
-        float w = u.measure(who, 14, u.h700);
-        u.text(how, x + w + 5, baseline, 14, u.h400, Ui.BODY, 200);
-        return w + 5 + u.measure(how, 14, u.h400) + 18;
-    }
-
-    private void bandTable(EqConfigs.Config cf, float x, float y, float w) {
-        float c0 = x, c1 = x + 110, c2 = x + 110 + (w - 110) / 2;
-        u.label("BAND", c0, y + 14, Ui.ACCENT);
-        u.label(cf.independent ? "✕ LEFT  GAIN · Q" : "GAIN · Q", c1, y + 14, cf.independent ? Ui.BLUE : Ui.ACCENT);
-        if (cf.independent) u.label("○ RIGHT  GAIN · Q", c2, y + 14, Ui.ORANGE);
-        for (int i = 0; i < Math.min(10, cf.left.length); i++) {
-            float ry = y + 38 + i * 22;
-            EqConfigs.PBand l = cf.left[i];
-            u.text(Check.hz(l.fc), c0, ry, 15, u.m400, Ui.BODY, 100);
-            u.text(cell(l), c1, ry, 15, u.m400, Math.abs(l.gain) < 0.05 ? Ui.SUB : Ui.LIGHT, (w - 110) / 2);
-            if (cf.independent && i < cf.right.length) {
-                EqConfigs.PBand r = cf.right[i];
-                u.text(cell(r), c2, ry, 15, u.m400, Math.abs(r.gain) < 0.05 ? Ui.SUB : Ui.LIGHT, (w - 110) / 2);
+        float cy = y + 12 + 22 + 18 + 12;
+        if (!extra.isEmpty()) {
+            // Q1 (device test 12/16): never under the Curve | Bands toggle: inline if it fits beside it, else its own line
+            String ex = "· " + String.join(", ", extra);
+            float room = (x + w - 16 - segW - 12) - lx;
+            if (u.measure(ex, 12.5f, u.s400) <= room) u.text(ex, lx, ly, 12.5f, u.s400, on ? Ui.MUTED : Ui.WARN, room);
+            else {
+                u.text(String.join(", ", extra), ix, ly + 17, 12.5f, u.s400, on ? Ui.MUTED : Ui.WARN, iw);
+                cy += 17;
             }
         }
+        float ch = y + h - 12 - cy;
+        if (showBands) bandTable(cf, ix, cy, iw, ch);
+        else {
+            boolean dim = !on && !flat(cf);   // B3: bands set but Parametric EQ switched off: dimmed, and say so
+            curves(ix, cy, iw, ch, cf.left, cf.independent ? cf.right : null, dim, true);
+            if (dim) u.text("Bands set, but Parametric EQ is switched off", ix, cy + 14, 13, u.s500, Ui.WARN, iw);
+        }
+    }
+
+    private void bandTable(EqConfigs.Config cf, float x, float y, float w, float h) {
+        float c0 = x, c1 = x + 100, c2 = x + 100 + (w - 100) / 2;
+        u.label("BAND", c0, y + 12, Ui.MUTED);
+        u.label(cf.independent ? "✕ LEFT  GAIN · Q" : "GAIN · Q", c1, y + 12, cf.independent ? Ui.EAR_L : Ui.MUTED);
+        if (cf.independent) u.label("○ RIGHT  GAIN · Q", c2, y + 12, Ui.EAR_R);
+        int n = Math.min(10, cf.left.length);
+        float rh = Math.min(22, (h - 22) / Math.max(1, n));
+        float colW = (w - 100) / 2 - 10;
+        for (int i = 0; i < n; i++) {
+            float ry = y + 22 + (i + 1) * rh - 5;
+            EqConfigs.PBand l = cf.left[i];
+            u.text(Check.hz(l.fc), c0, ry, 13, u.m400, Ui.MUTED, 96);
+            gainBar(c1, ry, colW, l.gain, cf.independent ? Ui.EAR_L : Ui.ACCENT);
+            u.text(cell(l), c1, ry, 13, u.m400, Math.abs(l.gain) < 0.05 ? Ui.MUTED : Ui.INK, (w - 100) / 2);
+            if (cf.independent && i < cf.right.length) {
+                EqConfigs.PBand r = cf.right[i];
+                gainBar(c2, ry, colW, r.gain, Ui.EAR_R);
+                u.text(cell(r), c2, ry, 13, u.m400, Math.abs(r.gain) < 0.05 ? Ui.MUTED : Ui.INK, (w - 100) / 2);
+            }
+        }
+    }
+
+    /**
+     * Q2 (Michael, device test 12/16): a magnitude bar behind a gain, in that column's ear colour at low strength,
+     * to scale 0 to 15 dB (the player's PEQ limit). 0.0 gets no bar. Size, never red or orange by size: orange is the
+     * right ear and red is a failed check.
+     */
+    private void gainBar(float x, float baseline, float colW, double gain, int col) {
+        double g = Math.min(15, Math.abs(gain));
+        if (g < 0.05) return;
+        float len = (float) (colW * g / 15.0);
+        u.roundRect(x - 4, baseline - 12, Math.max(3, len + 4), 16, 2, (col & 0x00FFFFFF) | 0x3D000000);
     }
 
     private static String cell(EqConfigs.PBand b) {
@@ -432,16 +676,18 @@ final class EqView extends View {
         return t;
     }
 
-    /** Curves on a log frequency axis, 20 Hz to 20 kHz, with a 0 dB line. Lines 3 wide (judged on the player). */
-    private void curves(float x, float y, float w, float h, Object leftBands, Object rightBands) {
-        curves(x, y, w, h, leftBands, rightBands, false);
-    }
+    private static final double[] TICKS = {63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+    private static final String[] TICK_NAMES = {"63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"};
 
-    private void curves(float x, float y, float w, float h, Object leftBands, Object rightBands, boolean dim) {
-        int n = 120;
+    /**
+     * Curves on a true log frequency axis (20 Hz to 20 kHz), ticks at their real positions, a 0 dB line with "0 dB" at
+     * its right end just below it. Left solid, right dashed, both 2.25 wide.
+     */
+    private void curves(float x, float y, float w, float h, Object leftBands, Object rightBands, boolean dim, boolean full) {
+        int n = 160;
         double[] f = Curve.freqs(n);
         double[] l = new double[n], r = rightBands == null ? null : new double[n];
-        double top = 6, bottom = -3;
+        double top = 6, bottom = -1;
         for (int i = 0; i < n; i++) {
             l[i] = leftBands instanceof EqConfigs.PBand[] ? Curve.row(f[i], (EqConfigs.PBand[]) leftBands) : Curve.row(f[i], (Audiogram.Band[]) leftBands);
             top = Math.max(top, l[i]); bottom = Math.min(bottom, l[i]);
@@ -450,85 +696,104 @@ final class EqView extends View {
                 top = Math.max(top, r[i]); bottom = Math.min(bottom, r[i]);
             }
         }
-        top = Math.ceil(top + 1); bottom = Math.floor(bottom - 1);
-        float zeroY = (float) (y + h * (top / (top - bottom)));
-        u.line(x, zeroY, x + w, zeroY, Ui.GRID, 2);
-        u.text("0 dB", x + 2, zeroY + 16, 13, u.m400, Ui.SUB, 60);   // B13: just below the line (EverEQ never cuts)
+        top = Math.ceil(top + 1); bottom = Math.floor(bottom - 0.5);
+        float ph = h - 20;   // plot height (tick labels below)
+        if (full) {
+            for (double t : TICKS) {
+                float tx = (float) (x + w * Math.log(t / 20) / Math.log(1000));
+                u.line(tx, y, tx, y + ph, Ui.LINE, 1);
+            }
+            for (int db = 5; db < top; db += 5) {
+                float gy = (float) (y + ph * ((top - db) / (top - bottom)));
+                u.line(x, gy, x + w, gy, Ui.LINE, 1);
+            }
+        }
+        float zeroY = (float) (y + ph * (top / (top - bottom)));
+        u.line(x, zeroY, x + w, zeroY, 0x808D9CAD, 1.5f);
+        if (full) u.textRight("0 dB", x + w - 2, zeroY + 13, 11, u.m400, Ui.MUTED);   // B13: right end, below the line
         float[] xs = new float[n], ly = new float[n], ry = new float[n];
         for (int i = 0; i < n; i++) {
             xs[i] = x + w * i / (float) (n - 1);
-            ly[i] = (float) (y + h * ((top - l[i]) / (top - bottom)));
-            if (r != null) ry[i] = (float) (y + h * ((top - r[i]) / (top - bottom)));
+            ly[i] = (float) (y + ph * ((top - l[i]) / (top - bottom)));
+            if (r != null) ry[i] = (float) (y + ph * ((top - r[i]) / (top - bottom)));
         }
-        u.poly(xs, ly, dim ? 0x66A8BEDC : Ui.BLUE, 3, false);
-        if (r != null) u.poly(xs, ry, dim ? 0x66EBB085 : Ui.ORANGE, 3, true);
-        double[] ticks = {63, 125, 500, 2000, 8000};
-        String[] names = {"63", "125", "500", "2k", "8k"};
-        for (int i = 0; i < ticks.length; i++) {
-            float tx = (float) (x + w * Math.log(ticks[i] / 20) / Math.log(1000));
-            u.centered(names[i], tx - 30, y + h + 2, 60, 18, 13, u.m400, Ui.SUB);
+        u.poly(xs, ly, dim ? 0x666AA9FF : Ui.EAR_L, 2.25f, false);
+        if (r != null) u.poly(xs, ry, dim ? 0x66FF9F43 : Ui.EAR_R, 2.25f, true);
+        float lb = y + h - 3;
+        if (full) {
+            for (int i = 0; i < TICKS.length; i++) {
+                float tx = (float) (x + w * Math.log(TICKS[i] / 20) / Math.log(1000));
+                if (tx + 14 > x + w + 6) continue;
+                u.centered(TICK_NAMES[i], tx - 20, lb - 13, 40, 16, 11, u.m400, Ui.MUTED);
+            }
+        } else {   // the small shape: 20 Hz at the left, 1 kHz and 8k at their places
+            u.text("20 Hz", x, lb, 11, u.m400, Ui.MUTED, 60);
+            float k1 = (float) (x + w * Math.log(1000 / 20.0) / Math.log(1000)), k8 = (float) (x + w * Math.log(8000 / 20.0) / Math.log(1000));
+            u.centered("1 kHz", k1 - 25, lb - 13, 50, 16, 11, u.m400, Ui.MUTED);
+            u.centered("8k", k8 - 20, lb - 13, 40, 16, 11, u.m400, Ui.MUTED);
         }
     }
 
-    // ---------------------------------------------------------------- S2 audiogram
+    // ---------------------------------------------------------------- audiogram entry
 
-    private static final String[] COL = {"250", "500", "1K", "1.5K", "2K", "3K", "4K", "6K", "8K"};
+    private static final String[] COL = {"250", "500", "1k", "1.5k", "2k", "3k", "4k", "6k", "8k"};
     private static final int N = Audiogram.FREQS.length;
-    private static final float GRID_W = 540, LABEL_W = 70, GAP = 5;
+    private static final float GX = Ui.PAD + 58, CELL_W = 40, CELL_H = 36, CELL_STEP = 46;
 
     private void drawAudiogram() {
         head("Enter your audiogram");
-        headerRight("dB HL · ▲▼ = 5 dB");
-        float x = 20, y = 64, colW = (GRID_W - LABEL_W - (N - 1) * GAP) / N;
-        for (int i = 0; i < N; i++) u.label(COL[i], x + LABEL_W + i * (colW + GAP) + colW / 2 - u.labelWidth(COL[i]) / 2, y + 13, Ui.ACCENT);
-        cellRow("L", left, x, y + 22, colW);
-        cellRow("R", right, x, y + 74, colW);
-        // stepper: visible pills for touch and phone-mirror users (the remote's ▲▼ do the same)
-        float sx = x + LABEL_W;
-        sx += u.pill("−5 dB", sx, y + 132, false, "minus", () -> stepCell(-1)) + 8;
-        sx += u.pill("+5 dB", sx, y + 132, false, "plus", () -> stepCell(1)) + 8;
-        sx += u.pill("Not tested", sx, y + 132, false, "clear", this::clearCell) + 8;
+        headerRight("▲▼ = 5 dB", xr());
+        float y = drawBar(CT);
+        for (int i = 0; i < N; i++) u.centered(COL[i], GX + i * CELL_STEP, y, CELL_W, 16, 12, u.m400, Ui.MUTED);
+        cellRow("L", left, y + 22);
+        cellRow("R", right, y + 64);
+        // the stepper: visible buttons for touch and phone-mirror users (the remote's ▲▼ do the same)
+        float sx = GX, ty = y + 106;
+        sx += tool("−5 dB", sx, ty, "minus", () -> stepCell(-1)) + 8;
+        sx += tool("+5 dB", sx, ty, "plus", () -> stepCell(1)) + 8;
+        sx += tool("Not tested", sx, ty, "clear", this::clearCell) + 8;
         // B11: a fresh start is one tap, behind a confirm (Cancel focused)
-        if (hasEntry()) u.pill("Clear all", sx, y + 132, false, "clearall", () -> confirm("Clear the whole audiogram?",
+        tool("Clear all", sx, ty, "clearall", !hasEntry() ? null : () -> confirm("Clear the whole audiogram?",
             "All " + filledCount() + " values on both ears are removed from EverEQ.\n\nYour EQ configs on the player are not touched.",
             "Clear all", () -> { java.util.Arrays.fill(left, null); java.util.Arrays.fill(right, null); a.inputChanged(); invalidate(); }));
-        u.text("– not tested: " + (perEar ? "the other ear's value, or between the neighbours; the result says which."
-                : "between the neighbours where it can."), x, y + 186, 13, u.h400, Ui.SUB, GRID_W);
-        float py = y + 204;
-        pillRow("STRENGTH", py, new String[]{"50% gentle", "100% full"}, strength == 50 ? 0 : 1,
+        float py = ty + 30 + 12, sh = Math.min(36, (CB - py - 2 * 6) / 3f);
+        optionRow("STRENGTH", py, sh, new String[]{"50% gentle", "100% full"}, strength == 50 ? 0 : 1,
             i -> { strength = i == 0 ? 50 : 100; a.inputChanged(); });
-        pillRow("BASS LIFT", py + 44, new String[]{"+3 dB", "+2", "Off"}, bass == 3 ? 0 : bass == 2 ? 1 : 2,
+        optionRow("BASS LIFT", py + sh + 6, sh, new String[]{"+3 dB", "+2 dB", "Off"}, bass == 3 ? 0 : bass == 2 ? 1 : 2,
             i -> { bass = i == 0 ? 3 : i == 1 ? 2 : 0; a.inputChanged(); });
-        pillRow("EARS", py + 88, new String[]{"Each ear its own", "Average both"}, perEar ? 0 : 1,
+        optionRow("EARS", py + 2 * (sh + 6), sh, new String[]{"Each ear its own", "Average both"}, perEar ? 0 : 1,
             i -> { perEar = i == 0; a.inputChanged(); });
-        audiogramChart(x + GRID_W + 16, 64, u.W - 20 - (x + GRID_W + 16), 348);
-        footer(DISCLAIMER, new String[]{"Back", "Calculate"}, new String[]{"back", "primary"},
-            new Runnable[]{() -> go(Screen.CONFIGS), this::calculate});
+        float cx = GX + N * CELL_STEP - 6 + 16;
+        audiogramChart(cx, y, xr() - cx, CB - y);
+        footer(DISCLAIMER, null, null, null, null, "Calculate", null, this::calculate);
     }
 
-    private interface IntRun { void run(int i); }
-
-    private void pillRow(String label, float y, String[] labels, int selected, IntRun run) {
-        u.label(label, 20, y + 21, Ui.ACCENT);
-        float x = 116;
-        for (int i = 0; i < labels.length; i++) {
-            final int k = i;
-            x += u.pill(labels[i], x, y, i == selected, "opt:" + label + ":" + i, () -> { run.run(k); invalidate(); }) + 8;
-        }
+    /** A 30 px tool button (outlined, ink text). Disabled when r is null. */
+    private float tool(String label, float x, float y, String key, Runnable r) {
+        float w = u.measure(label, 14, u.s600) + 24;
+        u.strokeRect(x, y, w, 30, Ui.R, Ui.LINE, 1.5f);
+        u.centered(label, x, y, w, 30, 14, u.s600, r == null ? Ui.MUTED : Ui.INK);
+        if (r != null) u.hit(x, y - 5, w, 40, key, r);
+        return w;
     }
 
-    private void cellRow(String ear, Double[] vals, float x, float y, float colW) {
+    private void optionRow(String label, float y, float h, String[] labels, int selected, Ui.IntRun run) {
+        u.label(label, Ui.PAD, y + h / 2 + 4, Ui.MUTED);
+        u.segmented(Ui.PAD + 92, y, h, labels, selected, "opt:" + label + ":", i -> { run.run(i); invalidate(); });
+    }
+
+    private void cellRow(String ear, Double[] vals, float y) {
         boolean l = ear.equals("L");
-        u.text(l ? "✕ Left" : "○ Right", x, y + 28, 15, u.h700, l ? Ui.BLUE : Ui.ORANGE, LABEL_W);
+        u.middle(l ? "✕ Left" : "○ Right", Ui.PAD, y, CELL_H, 14, u.s600, l ? Ui.EAR_L : Ui.EAR_R, 56);
         for (int i = 0; i < N; i++) {
-            float cx = x + LABEL_W + i * (colW + GAP);
+            float cx = GX + i * CELL_STEP;
             String key = "cell:" + ear + ":" + i;
             boolean edit = key.equals(editCell);
-            u.roundRect(cx, y, colW, 44, 10, edit ? Ui.PANEL_HI : Ui.PANEL);
-            if (edit) u.strokeRect(cx + 1, y + 1, colW - 2, 42, 10, Ui.ACCENT, 2);
+            if (edit) u.box(cx, y, CELL_W, CELL_H, Ui.S2, Ui.ACCENT, 2);
+            else u.card(cx, y, CELL_W, CELL_H);
             Double v = vals[i];
-            u.centered(v == null ? "–" : String.format(Locale.US, "%.0f", v), cx, y, colW, 44, 19, u.m500, v == null ? Ui.SUB : Ui.LIGHT);
-            u.hit(cx, y, colW, 44, key, () -> { editCell = key; invalidate(); });
+            u.centered(v == null ? "–" : String.format(Locale.US, "%.0f", v), cx, y, CELL_W, CELL_H, 15, u.m500, v == null ? Ui.MUTED : Ui.INK);
+            u.hit(cx - 3, y - 2, CELL_W + 6, CELL_H + 4, key, () -> { editCell = key; invalidate(); });
         }
     }
 
@@ -552,109 +817,114 @@ final class EqView extends View {
 
     /** The chart: 250 Hz .. 8 kHz across on a frequency scale, -10 .. 120 dB HL down (worse lower), normal shaded. */
     private void audiogramChart(float x, float y, float w, float h) {
-        u.panel(x, y, w, h);
-        u.label("YOUR AUDIOGRAM", x + 14, y + 24, Ui.ACCENT);
-        float gx = x + 44, gw = w - 44 - 22, gy = y + 40, gh = h - 40 - 34;
+        u.card(x, y, w, h);
+        u.label("YOUR AUDIOGRAM", x + 16, y + 24, Ui.MUTED);
+        u.labelRight("dB HL", x + w - 16, y + 24, Ui.MUTED);
+        float gx = x + 16, gw = w - 32, gy = y + 38, gh = h - 38 - 30;
         float y20 = hlY(20, gy, gh);
-        u.rect(gx, gy, gw, y20 - gy, 0x1A5FD08B);
-        u.text("normal range", gx + 6, gy + 16, 13, u.h500, Ui.GREEN, 120);
-        for (int db = 0; db <= 120; db += 20) {
+        u.rect(gx, gy, gw, y20 - gy, 0x1F5AD19A);
+        u.text("normal range", gx + 4, gy + 14, 12, u.m400, Ui.OK, 120);
+        for (int db = 20; db <= 100; db += 20) {
             float ly = hlY(db, gy, gh);
-            u.line(gx, ly, gx + gw, ly, Ui.GRID, 1);
-            u.textRight(String.valueOf(db), gx - 6, ly + 5, 13, u.m400, Ui.SUB);
+            u.line(gx, ly, gx + gw, ly, Ui.LINE, 1);
+            u.textRight(String.valueOf(db), gx + gw, ly - 3, 11, u.m400, Ui.MUTED);
         }
         float[] xs = new float[N];
         for (int i = 0; i < N; i++) {
-            xs[i] = gx + 12 + (gw - 24) * (float) (Math.log(Audiogram.FREQS[i] / 250.0) / Math.log(32));
-            if (Audiogram.FREQS[i] == 1500 || Audiogram.FREQS[i] == 3000 || Audiogram.FREQS[i] == 6000) continue;   // labels: octaves only
+            xs[i] = gx + 10 + (gw - 30) * (float) (Math.log(Audiogram.FREQS[i] / 250.0) / Math.log(32));
+            if (Audiogram.FREQS[i] == 500 || Audiogram.FREQS[i] == 1500 || Audiogram.FREQS[i] == 3000 || Audiogram.FREQS[i] == 6000) continue;
             String t = Audiogram.FREQS[i] >= 1000 ? (Audiogram.FREQS[i] / 1000) + "k" : String.valueOf(Audiogram.FREQS[i]);
-            u.centered(t, xs[i] - 24, gy + gh + 6, 48, 18, 13, u.m400, Ui.SUB);
+            u.centered(t, xs[i] - 24, y + h - 26, 48, 16, 11, u.m400, Ui.MUTED);
         }
         float[] ly = new float[N], ry = new float[N];
         for (int i = 0; i < N; i++) {
             ly[i] = left[i] == null ? Float.NaN : hlY(left[i].floatValue(), gy, gh);
             ry[i] = right[i] == null ? Float.NaN : hlY(right[i].floatValue(), gy, gh);
         }
-        u.poly(xs, ly, Ui.BLUE, 3, false);
-        u.poly(xs, ry, Ui.ORANGE, 3, true);
+        u.poly(xs, ly, Ui.EAR_L, 2.25f, false);
+        u.poly(xs, ry, Ui.EAR_R, 2.25f, true);
         for (int i = 0; i < N; i++) {
-            if (!Float.isNaN(ry[i])) u.circle(xs[i], ry[i], 6, Ui.BG, Ui.ORANGE, 3);
-            if (!Float.isNaN(ly[i])) u.cross(xs[i], ly[i], 5, Ui.BLUE, 3);
+            if (!Float.isNaN(ry[i])) u.circle(xs[i], ry[i], 5.5f, Ui.S1, Ui.EAR_R, 2.25f);
+            if (!Float.isNaN(ly[i])) u.cross(xs[i], ly[i], 4.5f, Ui.EAR_L, 2.25f);
         }
     }
 
     private static float hlY(float db, float gy, float gh) { return gy + gh * (db + 10) / 130f; }
 
-    // ---------------------------------------------------------------- S3 result
+    // ---------------------------------------------------------------- the result
 
     private void drawResult() {
         Audiogram.Result r = result;
         head("Your EQ, calculated");
-        headerRight(r.strength + "% · " + (r.bass > 0 ? "bass +" + Check.q(r.bass) : "no bass lift") + " · " + (r.perEar ? "per ear" : "ears averaged"));
-        float x = 20, y = 64, tw = 390;
-        u.panel(x, y, tw, 348);
-        float c0 = x + 14, c1 = x + 104, c2 = x + 214, c3 = x + tw - 52;
+        headerRight(r.strength + "% · " + (r.bass > 0 ? "bass +" + Check.q(r.bass) : "no bass lift") + " · " + (r.perEar ? "per ear" : "ears averaged"), xr());
+        float y = drawBar(CT), h = CB - y;
+        float x = Ui.PAD, tw = 300;
+        u.card(x, y, tw, h);
+        float c0 = x + 16, c1 = x + 100, c2 = x + 167, c3 = x + 245;
+        u.label("BAND", c0, y + 24, Ui.MUTED);
         if (r.perEar) {
-            u.label("BAND", c0, y + 22, Ui.ACCENT);
-            u.label("✕ LEFT", c1, y + 22, Ui.BLUE);
-            u.label("○ RIGHT", c2, y + 22, Ui.ORANGE);
-        } else {
-            u.label("BAND", c0, y + 22, Ui.ACCENT);
-            u.label("BOTH EARS", c1, y + 22, Ui.ACCENT);
-        }
-        u.label("Q", c3, y + 22, Ui.ACCENT);
-        for (int i = 0; i < 10; i++) {
-            float ry = y + 48 + i * 25;
-            Audiogram.Band lb = r.left[i], rb = r.right[i];
-            boolean flatRow = Math.abs(lb.gain) < 0.05 && Math.abs(rb.gain) < 0.05;
-            int col = flatRow ? Ui.SUB : Ui.LIGHT;
-            u.text(Check.hz(lb.fc), c0, ry, 15, u.m400, col, 90);
-            u.text(Guide.plain(lb.gain) + mark(r, r.perEar ? "L" : "", lb.fc), c1, ry, 15, u.m400, Math.abs(lb.gain) < 0.05 ? Ui.SUB : Ui.LIGHT, 100);
-            if (r.perEar) u.text(Guide.plain(rb.gain) + mark(r, "R", rb.fc), c2, ry, 15, u.m400, Math.abs(rb.gain) < 0.05 ? Ui.SUB : Ui.LIGHT, 100);
-            u.text(Check.q(lb.q), c3, ry, 15, u.m400, col, 50);
-        }
-        String foot = "All type Peak, F as it is. 63 and 125 Hz carry the bass lift.";
+            u.label("✕ LEFT", c1, y + 24, Ui.EAR_L);
+            u.label("○ RIGHT", c2, y + 24, Ui.EAR_R);
+        } else u.label("BOTH EARS", c1, y + 24, Ui.MUTED);
+        u.label("Q", c3, y + 24, Ui.MUTED);
+        // the note and Guide me (enter it by hand) at the bottom of the table
+        String foot = "All Peak filters, F as it is. 63 and 125 Hz carry the bass lift.";
         if (!r.notes.isEmpty()) {
             List<String> ns = new ArrayList<>();
             for (Audiogram.Note n : r.notes) ns.add(n.toString());
             foot += " Filled in: " + String.join(", ", ns) + ".";
         }
-        u.para(foot, c0, y + 300, 13, u.h400, Ui.SUB, tw - 28, 18);
+        float nw = tw - 32;
+        float noteH = u.paraHeight(foot, 12, u.s400, nw, 16);
+        float rowsTop = y + 32, rowsBottom = y + h - 12 - noteH - 6;
+        float rh = (rowsBottom - rowsTop) / 10f;
+        for (int i = 0; i < 10; i++) {
+            float ry = rowsTop + (i + 1) * rh - rh * 0.3f;
+            Audiogram.Band lb = r.left[i], rb = r.right[i];
+            boolean flatRow = Math.abs(lb.gain) < 0.05 && Math.abs(rb.gain) < 0.05;
+            u.text(Check.hz(lb.fc), c0, ry, 13, u.m400, Ui.MUTED, 80);
+            gainBar(c1, ry, 54, lb.gain, r.perEar ? Ui.EAR_L : Ui.ACCENT);   // Q2
+            u.text(Guide.plain(lb.gain) + mark(r, r.perEar ? "L" : "", lb.fc), c1, ry, 13, u.m400, Math.abs(lb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
+            if (r.perEar) {
+                gainBar(c2, ry, 54, rb.gain, Ui.EAR_R);
+                u.text(Guide.plain(rb.gain) + mark(r, "R", rb.fc), c2, ry, 13, u.m400, Math.abs(rb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
+            }
+            u.text(Check.q(lb.q), c3, ry, 13, u.m400, flatRow ? Ui.MUTED : Ui.INK, 40);
+        }
+        u.para(foot, c0, y + h - 12 - noteH, 12, u.s400, Ui.MUTED, nw, 16);
 
-        float rx = x + tw + 16, rw = u.W - 20 - rx, bw = (rw - 12) / 2;
-        u.roundRect(rx, y, bw, 78, 12, Ui.PANEL_HI);
-        u.strokeRect(rx + 1, y + 1, bw - 2, 76, 12, Ui.ACCENT, 2);
-        String startLabel = u.labelWidth("EQ GAIN · START HERE") <= bw - 28 ? "EQ GAIN · START HERE" : "START HERE";   // 1.0.2
-        u.label(startLabel, rx + 14, y + 22, Ui.ACCENT);
-        u.text(Check.db(r.start), rx + 14, y + 52, 28, u.m500, Ui.LIGHT, bw - 28 - 30);
-        u.fitText(r.perEar ? "Both rows · as loud as EQ off" : "As loud as EQ off", rx + 14, y + 70, 13, u.h400, Ui.BODY, bw - 28);   // B5
-        infoBadge(rx + bw - 24, y + 43);
-        u.hit(rx, y, bw, 78, "gain:start", this::explainStart);
-        u.panel(rx + bw + 12, y, bw, 78);
-        u.label("CLIP-SAFE", rx + bw + 26, y + 22, Ui.ACCENT);
-        u.text(Check.db(r.clipSafe), rx + bw + 26, y + 52, 28, u.m500, Ui.MID, bw - 28 - 30);
-        u.text("Never clips, plays quieter.", rx + bw + 26, y + 70, 13, u.h400, Ui.SUB, bw - 28);
-        infoBadge(rx + 2 * bw + 12 - 24, y + 43);
-        u.hit(rx + bw + 12, y, bw, 78, "gain:safe", this::explainClipSafe);
+        float rx = x + tw + 8, rw = xr() - rx;
+        float gh = Math.min(130, h * 0.5f);
+        u.card(rx, y, rw, gh);
+        u.label("EQ GAIN · START HERE", rx + 16, y + 24, Ui.MUTED);
+        u.iconButton(Ui.Icon.HELP, rx + rw - 8 - 36, y + 6, 36, "gain:start", this::explainStart);
+        u.text(Check.db(r.start), rx + 16, y + 62, 28, u.m500, Ui.INK, rw - 32);
+        u.text(r.perEar ? "Same on both rows: as loud as with EQ off." : "As loud as with EQ off.", rx + 16, y + 84, 14, u.s400, Ui.MUTED, rw - 32);
+        u.divider(rx + 16, y + 96, rx + rw - 16);
+        float sy = y + 96, sh = gh - 96;
+        u.middle("Clip-safe: never clips, plays quieter", rx + 16, sy, sh, 14, u.s400, Ui.MUTED, rw - 32 - 80);
+        String cs = Check.db(r.clipSafe);
+        u.middle(cs, rx + rw - 16 - u.measure(cs, 14, u.m500), sy, sh, 14, u.m500, Ui.INK, 90);
+        u.hit(rx, sy, rw, sh, "gain:safe", this::explainStart);   // Q7: one explainer for both
 
-        float cy = y + 90, ch = 348 - 90;
-        u.panel(rx, cy, rw, ch);
-        u.label("THE SHAPE", rx + 14, cy + 22, Ui.ACCENT);
-        curves(rx + 14, cy + 32, rw - 28, ch - 32 - 86, r.left, r.perEar ? r.right : null);
-        float ty = cy + ch - 62;
-        u.text("Next: the HOT check.", rx + 14, ty + 14, 14, u.h700, Ui.AMBER, rw - 28);
-        u.para("Play your most bass-heavy track loud with EverSignal's Level page open. HOT lights? Take 1 dB more off. "
-            + "Too quiet? Tap START HERE.", rx + 14, ty + 18, 14, u.h400, Ui.BODY, rw - 28, 19);
-        // 1.0.2: Put on player is the primary (furthest right); Guide me stays for entering it by hand
-        footer("Your numbers stay on this player.", new String[]{"Back", "Save to Download", "Guide me", "Put on player"},
-            new String[]{"back", "save", "guide", "primary"},
-            new Runnable[]{() -> go(Screen.AUDIOGRAM), a::saveResult, () -> go(Screen.GUIDE), a::putOnPlayer});
-    }
-
-    /** 1.0.2: a small "?" that says the tile opens an explainer (the whole tile is the tap target). */
-    private void infoBadge(float cx, float cy) {
-        u.circle(cx, cy, 11, Ui.PANEL, Ui.MID, 1.5f);
-        u.centered("?", cx - 11, cy - 11, 22, 22, 14, u.h600, Ui.LIGHT);
+        float cy = y + gh + 8, ch = CB - cy;
+        u.card(rx, cy, rw, ch);
+        u.label("THE SHAPE", rx + 16, cy + 24, Ui.MUTED);
+        float lx = rx + rw - 16;
+        if (r.perEar) {
+            lx -= u.measure("Right", 13, u.s400);
+            u.text("Right", lx, cy + 24, 13, u.s400, Ui.MUTED, 60);
+            lx -= 22; u.swatch(lx, cy + 20, 16, Ui.EAR_R, true); lx -= 14;
+        }
+        lx -= u.measure("Left", 13, u.s400);
+        u.text("Left", lx, cy + 24, 13, u.s400, Ui.MUTED, 60);
+        lx -= 22; u.swatch(lx, cy + 20, 16, Ui.EAR_L, false);
+        curves(rx + 16, cy + 34, rw - 32, ch - 34 - 8, r.left, r.perEar ? r.right : null, false, false);
+        // Q6 (Michael, device test 12/16): Guide me sits LEFT of Put on player, the one screen with two secondaries,
+        // because putting it on yourself or entering it by hand is a choice of path
+        footerMany("Your numbers stay on this player.", new String[]{"Save a copy", "Guide me"},
+            new Ui.Icon[]{Ui.Icon.DOWNLOAD, null}, new String[]{"save", "guide"},
+            new Runnable[]{a::saveResult, () -> go(Screen.GUIDE)}, "Put on player", null, a::putOnPlayer);
     }
 
     /** 1.0.2 (Michael): make clear EQ GAIN can be raised, evenly on both rows, when it plays too quiet. */
@@ -675,22 +945,13 @@ final class EqView extends View {
             + "Go back down 1 dB.");
         l.add("• Keep it at 0 dB or below. Or simply turn up the player's volume: that never clips.");
         l.add("# Too loud, or HOT?");
-        l.add("• Take EQ GAIN down 1 dB" + rows + " and check again. Clip-safe (" + Check.db(r.clipSafe) + ") never clips.");
+        l.add("• Take EQ GAIN down 1 dB" + rows + " and check again.");
+        // Q7 (Michael, device test 12/16): clip-safe folded in here as a suggestion, not a screen of its own
+        l.add("• Still HOT? Use clip-safe (" + Check.db(r.clipSafe) + "): it takes off the EQ's biggest boost plus 1 dB, "
+            + "so even the loudest track can't clip. The catch: it plays quieter than START.");
+        l.add("• Anywhere between START and clip-safe is fine. Move EQ GAIN" + rows + " 1 dB at a time and do the HOT "
+            + "check after each step.");
         showNotes("EQ GAIN: start here, then adjust", l, null, null);
-    }
-
-    private void explainClipSafe() {
-        Audiogram.Result r = result;
-        String rows = r.perEar ? " on both rows" : "";
-        List<String> l = new ArrayList<>();
-        l.add("Clip-safe (" + Check.db(r.clipSafe) + ") takes off the EQ's biggest boost plus 1 dB, so even the loudest "
-            + "track can't clip.");
-        l.add("The catch: it plays quieter than START (" + Check.db(r.start) + ").");
-        l.add("# Anywhere in between is fine");
-        l.add("• Move EQ GAIN" + rows + " by the same amount, 1 dB at a time, until it's loud enough.");
-        l.add("• After each step, the HOT check: your most bass-heavy track, loud, EverSignal's Level page open.");
-        l.add("• Keep it at 0 dB or below.");
-        showNotes("Clip-safe: never clips", l, null, null);
     }
 
     private static String mark(Audiogram.Result r, String ear, double fc) {
@@ -699,152 +960,155 @@ final class EqView extends View {
         return "";
     }
 
-    // ---------------------------------------------------------------- S4 guided entry
+    // ---------------------------------------------------------------- guided entry (Guide me)
 
     private void drawGuide() {
         Audiogram.Result r = result;
         head("Enter it on the Eversolo");
-        headerRight("~10 min · on the Eversolo's EQ screen");
-        // B7: steps use the height; the QR (a short link now) gets a bigger box
-        float qw = 280, sx = 20, sw = u.W - 20 - qw - 16 - sx, y = 64;
+        headerRight("~10 min · on the Eversolo's EQ screen", xr());
+        float y = drawBar(CT), h = CB - y;
+        float qw = 224, x = Ui.PAD, w = xr() - qw - 8 - x;
+        u.card(x, y, w, h);
         List<String> steps = Guide.steps(r);
-        for (int i = 0; i < steps.size(); i++) {
-            List<String> lines = u.wrap(steps.get(i), 16, u.h400, sw - 56);
-            float h = 20 + lines.size() * 22;
-            u.panel(sx, y, sw, h);
-            u.text(String.valueOf(i + 1), sx + 16, y + 27, 16, u.m500, Ui.ACCENT, 20);
-            float ly = y + 27;
-            for (String l : lines) { u.text(l, sx + 42, ly, 16, u.h400, Ui.LIGHT, sw - 56); ly += 22; }
-            y += h + 8;
+        float tw = w - 32 - 28, content = 0;
+        List<List<String>> wrapped = new ArrayList<>();
+        for (String st : steps) { List<String> wl = u.wrap(st, 14, u.s400, tw); wrapped.add(wl); content += 20 + wl.size() * 20; }
+        float top = y + 4, bottom = y + h - 4;
+        float o = scrollArea("steps", x, top, w, bottom - top, content);
+        clip(x, top, w, bottom - top);
+        float sy = top + 2 - o;
+        for (int i = 0; i < wrapped.size(); i++) {
+            List<String> wl = wrapped.get(i);
+            float sh = 20 + wl.size() * 20;
+            u.text(String.valueOf(i + 1), x + 16, sy + 10 + 15, 13, u.m500, Ui.ACCENT, 20);
+            float ly = sy + 10;
+            for (String l : wl) { ly += 20; u.text(l, x + 44, ly - 5, 14, u.s400, Ui.INK, tw + 4); }
+            if (i < wrapped.size() - 1) u.divider(x + 16, sy + sh, x + w - 16);
+            sy += sh;
         }
-        float qx = u.W - 20 - qw;
-        u.panel(qx, 64, qw, 348);
-        u.label("FOLLOW ON YOUR PHONE", qx + qw / 2 - u.labelWidth("FOLLOW ON YOUR PHONE") / 2, 88, Ui.ACCENT);
+        if (o < content - (bottom - top) - 1) u.fadeBottom(x, bottom - 24, w, 24, Ui.S1);
+        u.c.restore();
+        float qx = xr() - qw;
+        u.card(qx, y, qw, h);
+        u.label("FOLLOW ON YOUR PHONE", qx + 16, y + 24, Ui.MUTED);
+        float qs = Math.min(qw - 32, h - 36 - 64);
         if (phoneUrl != null) {
-            u.qrBox(phoneUrl, qx + 25, 98, 230);
+            u.qrBox(phoneUrl, qx + (qw - qs) / 2, y + 34, qs);
             u.para("Scan with your phone camera: the band list opens in your browser. Home network only, nothing goes to the internet.",
-                qx + 16, 334, 13, u.h400, Ui.BODY, qw - 32, 18);
+                qx + 16, y + 34 + qs + 4, 12, u.s400, Ui.MUTED, qw - 32, 16);
         } else {
-            u.para(phoneStarting ? "Starting…" : "No home network address found for the phone link. Save the result on the previous "
-                + "screen: the band list is in Download › EverEQ.", qx + 16, 110, 15, u.h400, Ui.BODY, qw - 32, 21);
+            u.para(phoneStarting ? "Starting…" : "No home network address found for the phone link. Save a copy on the previous "
+                + "screen: the band list is in Download › EverEQ.", qx + 16, y + 40, 14, u.s400, Ui.INK, qw - 32, 20);
         }
-        footer("Your result is kept. Leave and come back any time.", new String[]{"Back", "I'm done, check it"},
-            new String[]{"back", "primary"},
-            new Runnable[]{() -> go(Screen.RESULT), () -> { madeHere = false; go(Screen.CHECK); a.runCheck(); }});
+        footer("Your result is kept. Leave and come back any time.", null, null, null, null,
+            "I'm done, check it", null, () -> { madeHere = false; go(Screen.CHECK); a.runCheck(); });
     }
 
-    // ---------------------------------------------------------------- S5 check
+    // ---------------------------------------------------------------- the check
 
     private void drawCheck() {
         Audiogram.Result r = result;
         String name = checkName != null ? checkName : Guide.configName(r);
         head("Checked against the player");
-        headerRight(checkReadAt == null ? name : name + " · read " + checkReadAt);
-        float rw = 290, lx = 20, lw = u.W - 20 - rw - 16 - lx, y = 64;
+        headerRight(checkReadAt == null ? name : name + " · read " + checkReadAt, xr());
+        float y = drawBar(CT), h = CB - y;
+        float x = Ui.PAD, rw = Math.max(260, (xr() - x) * 0.42f), lw = xr() - x - rw - 8;
+        u.card(x, y, lw, h);
         if (checking) {
-            u.text("Reading the configs on the player…", lx, y + 30, 17, u.h500, Ui.BODY, lw);
+            u.text("Reading the configs on the player…", x + 16, y + 30, 14, u.s500, Ui.MUTED, lw - 32);
         } else if (checkError != null) {
-            u.badge("Couldn't check", lx, y, Ui.AMBER);
-            u.para(checkError, lx, y + 44, 16, u.h400, Ui.BODY, lw, 22);
+            dotHead(x + 16, y + 12, "Couldn't check", Ui.DANGER);
+            u.para(checkError, x + 16, y + 48, 14, u.s400, Ui.INK, lw - 32, 20);
+            u.pill("Check again", x + lw - 16 - u.pillWidth("Check again"), y + 11, "again", a::runCheck);
         } else if (checkPick != null) {
-            u.badge("Config not found", lx, y, Ui.AMBER);
+            dotHead(x + 16, y + 12, "Config not found", Ui.WARN);
             float ty = u.para("No config named \"" + Guide.configName(r) + "\" on this player. Pick the one you entered:",
-                lx, y + 42, 16, u.h400, Ui.BODY, lw, 22) + 10;
-            float px = lx;
+                x + 16, y + 46, 14, u.s400, Ui.INK, lw - 32, 20) + 10;
+            float px = x + 16;
             for (int i = 0; i < checkPick.size(); i++) {
                 EqConfigs.Config cf = checkPick.get(i);
-                float pw = u.measure(cf.name, 15, u.h500) + 28;
-                if (px + pw > lx + lw) { px = lx; ty += 44; }
-                if (ty > 370) break;
-                u.pill(cf.name, px, ty, false, "pick:" + i, () -> {
+                float pw = u.pillWidth(cf.name);
+                if (px + pw > x + lw - 16) { px = x + 16; ty += 38; }
+                if (ty > y + h - 34) break;
+                u.pill(cf.name, px, ty, "pick:" + i, () -> {
                     checkName = cf.name; report = Check.compare(result, cf); checkPick = null; focus = null; invalidate();
                 });
                 px += pw + 8;
             }
         } else if (report != null) {
-            drawReport(lx, y, lw);
+            drawReport(x, y, lw, h);
         }
-        float ry = 64;
-        u.panel(lx + lw + 16, ry, rw, 132);
-        u.label("CAN'T CHECK FROM HERE", lx + lw + 30, ry + 24, Ui.ACCENT);
-        u.para("Which output uses it. On Configure output EQ, your output should be on with \"" + name + "\" picked.",
-            lx + lw + 30, ry + 30, 14, u.h400, Ui.BODY, rw - 28, 19);
-        ry += 144;
-        u.panel(lx + lw + 16, ry, rw, 132);
-        u.label("LAST STEP: HOT CHECK", lx + lw + 30, ry + 24, Ui.AMBER);
-        u.para("Your most bass-heavy track, loud, with EverSignal's Level page open. HOT lights? EQ GAIN down 1 dB, check again.",
-            lx + lw + 30, ry + 30, 14, u.h400, Ui.BODY, rw - 28, 19);
-        if (madeHere) {   // L3: made by Put on player: no steps to show, Done goes home with the new config selected
-            footer("Created by EverEQ" + (madeAt != null ? " at " + madeAt : "") + ". Next: Configure output EQ › your output › pick it.",
-                new String[]{"Open EverSignal", "Check again", "Done"}, new String[]{"eversignal", "again", "primary"},
-                new Runnable[]{a::openEverSignal, a::runCheck, () -> go(Screen.CONFIGS)});
-        } else {
-            footer("Read-only check. Nothing changed.", new String[]{"Open EverSignal", "Show the steps", "Check again", "Done"},
-                new String[]{"eversignal", "steps", "again", "primary"},
-                new Runnable[]{a::openEverSignal, () -> go(Screen.GUIDE), () -> { checkName = null; a.runCheck(); },
-                    () -> go(Screen.CONFIGS)});
-        }
+        // the two steps EverEQ can't do or see from here
+        float sx = x + lw + 8;
+        u.card(sx, y, rw, h);
+        u.label("TWO LAST STEPS", sx + 16, y + 24, Ui.MUTED);
+        float by = step(sx, y + 38, rw, "1", "CAN'T CHECK FROM HERE", "Pick it for your output",
+            "Configure output EQ › your output › " + name + ".");
+        step(sx, by + 10, rw, "2", "HOT CHECK", "Play your loudest bass track",
+            "Open EverSignal's Level page and play it loud. HOT lights? Take EQ gain down 1 dB, then Check again.");
+        footer(madeHere ? "Created by EverEQ" + (madeAt != null ? " at " + madeAt : "") + "." : "Read-only check. Nothing changed.",
+            "Open EverSignal", null, "eversignal", a::openEverSignal, "Done", null, () -> go(Screen.CONFIGS));
     }
 
-    private float reportScroll, reportMax;
+    private void dotHead(float x, float y, String text, int col) {
+        u.circle(x + 5, y + 15, 5, col, 0, 0);
+        u.middle(text, x + 16, y, 30, 16, u.s600, col, 260);
+    }
 
-    private void drawReport(float x, float y, float w) {
+    /** One numbered step on the right of the check; returns the y below it. */
+    private float step(float x, float y, float w, String n, String label, String title, String body) {
+        u.circle(x + 16 + 12, y + 14, 12, 0x00000000, Ui.WARN, 1.5f);
+        u.centered(n, x + 16, y + 2, 24, 24, 13, u.m500, Ui.WARN);
+        float tx = x + 16 + 34, tw = w - 16 - 34 - 16;
+        u.label(label, tx, y + 12, Ui.WARN);
+        u.text(title, tx, y + 32, 15, u.s600, Ui.INK, tw);
+        return u.para(body, tx, y + 36, 13, u.s400, Ui.MUTED, tw, 18);
+    }
+
+    private void drawReport(float x, float y, float w, float h) {
         Check.Report rep = report;
-        u.badge(rep.headline(), x, y, rep.allMatch() ? Ui.GREEN : Ui.AMBER);
-        // B14 (device test 12/14): the list is clipped above the footer and scrolls (drag, wheel, remote)
-        float top = y + 44, bottom = FOOT_Y - 8;
-        float total = 0;
-        for (Check.Line l : rep.lines) {
-            int det = 0;
-            for (String d : l.details) det += u.wrap(d, 14, u.h400, w - 28).size();
-            total += (l.details.isEmpty() ? 36 : 36 + det * 19 + 4) + 6;
+        boolean ok = rep.allMatch();
+        dotHead(x + 16, y + 12, rep.headline(), ok ? Ui.OK : Ui.WARN);
+        float px = x + w - 16 - u.pillWidth("Check again");
+        u.pill("Check again", px, y + 12, "again", () -> { if (!madeHere) checkName = null; a.runCheck(); });
+        if (!madeHere) {   // entered by hand: the steps are one tap away (was "Show the steps")
+            float sw = u.pillWidth("Show the steps");
+            u.pill("Show the steps", px - 8 - sw, y + 12, "steps", () -> go(Screen.GUIDE));
         }
-        reportMax = Math.max(0, total - (bottom - top));
-        reportScroll = Math.max(0, Math.min(reportScroll, reportMax));
-        if (reportMax > 0) u.textRight(reportScroll < reportMax ? "▼ more" : "▲", x + w, y + 22, 13, u.h500, Ui.SUB);
-        u.c.save();
-        u.c.clipRect(u.X(x - 4), u.Y(top), u.X(x + w + 4), u.Y(bottom));
-        float ly = top - reportScroll;
+        float top = y + 50, bottom = y + h - 6;
+        u.divider(x + 16, top - 1, x + w - 16);
+        float tw = w - 32 - 26, content = 0;
+        List<List<String>> det = new ArrayList<>();
         for (Check.Line l : rep.lines) {
-            boolean open = !l.details.isEmpty();
-            List<String> det = new ArrayList<>();
-            for (String d : l.details) det.addAll(u.wrap(d, 14, u.h400, w - 28));
-            float h = open ? 36 + det.size() * 19 + 4 : 36;
-            if (open || (!l.ok)) {
-                u.roundRect(x, ly, w, h, 12, Ui.PANEL_HI);
-                u.strokeRect(x + 1, ly + 1, w - 2, h - 2, 12, Ui.AMBER, 2);
-            } else u.panel(x, ly, w, h);
-            int col = !l.ok ? Ui.AMBER : l.warn ? Ui.AMBER : Ui.GREEN;
-            String glyph = !l.ok ? "✗" : l.warn ? "!" : "✓";
-            u.text(glyph, x + 12, ly + 24, 15, u.m500, col, 20);
-            u.fitText(l.text, x + 32, ly + 24, 15, u.h500, Ui.LIGHT, w - 44);
-            float dy = ly + 24;
-            for (String d : det) { dy += 19; u.text(d, x + 32, dy, 14, u.h400, Ui.BODY, w - 44); }
-            ly += h + 6;
+            List<String> d = new ArrayList<>();
+            for (String s : l.details) d.addAll(u.wrap(s, 13, u.s400, tw));
+            det.add(d);
+            content += 36 + d.size() * 18 + (d.isEmpty() ? 0 : 6);
         }
+        float o = scrollArea("report", x, top, w, bottom - top, content);
+        clip(x, top, w, bottom - top);
+        float ly = top - o;
+        for (int i = 0; i < rep.lines.size(); i++) {
+            Check.Line l = rep.lines.get(i);
+            List<String> d = det.get(i);
+            float lh = 36 + d.size() * 18 + (d.isEmpty() ? 0 : 6);
+            int col = !l.ok ? Ui.DANGER : l.warn ? Ui.WARN : Ui.OK;
+            if (l.ok && !l.warn) u.icon(Ui.Icon.CHECK, x + 16, ly + 9, 18, col);
+            else u.icon(Ui.Icon.ALERT, x + 16, ly + 9, 18, col);
+            u.middle(l.text, x + 16 + 26, ly, 36, 14, u.s400, Ui.INK, tw);
+            float dy = ly + 30;
+            for (String s : d) { dy += 18; u.text(s, x + 16 + 26, dy - 4, 13, u.s400, Ui.MUTED, tw + 4); }
+            if (i < rep.lines.size() - 1) u.divider(x + 16, ly + lh, x + w - 16);
+            ly += lh;
+        }
+        if (o < content - (bottom - top) - 1) u.fadeBottom(x, bottom - 24, w, 24, Ui.S1);
         u.c.restore();
     }
 
-    /** B12: the mouse wheel (and a phone mirror's scroll) arrives as ACTION_SCROLL, not as a touch. */
-    @Override public boolean onGenericMotionEvent(MotionEvent e) {
-        if (e.getAction() != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(e);
-        float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
-        if (v == 0) return super.onGenericMotionEvent(e);
-        int step = v > 0 ? -1 : 1;   // wheel up = towards the top
-        if (dlgTitle != null) dlgScroll = Math.max(0, Math.min(dlgMax, dlgScroll + step * 60));
-        else if (screen == Screen.CONFIGS && configs != null && configs.size() > LIST_MAX) {
-            keyMode = false;
-            listFirst = Math.max(0, Math.min(configs.size() - LIST_MAX, listFirst + step));
-        } else if (screen == Screen.CHECK) reportScroll = Math.max(0, Math.min(reportMax, reportScroll + step * 60));
-        else return super.onGenericMotionEvent(e);
-        invalidate();
-        return true;
-    }
-
-    // ---------------------------------------------------------------- 1.0.2 Import / export
+    // ---------------------------------------------------------------- import / export
 
     private void openImport() {
-        itemSel = -1; itemFirst = 0;
+        itemSel = -1;
         go(Screen.IMPORT);   // beta.1-6: no network search until asked (most owners have one Eversolo)
         if (players == null) {   // ...but the ones found before are remembered
             List<ImportSources.Source> r = a.rememberedPlayers();
@@ -854,7 +1118,8 @@ final class EqView extends View {
 
     void setItems(ImportSources.Source s, List<ImportSources.Item> list, String error) {
         if (s != src) return;   // an older read
-        items = list; itemsError = error; itemsLoading = false; itemSel = list != null && list.size() == 1 ? 0 : -1; itemFirst = 0;
+        items = list; itemsError = error; itemsLoading = false; itemSel = list != null && list.size() == 1 ? 0 : -1;
+        offs.put("items", 0f);
         invalidate();
     }
 
@@ -862,7 +1127,8 @@ final class EqView extends View {
     void showFiles(List<ImportSources.Item> list) {
         fileItems = list; filesReading = false;
         src = FILES; items = list; itemsError = null; itemsLoading = false;
-        itemSel = list.size() == 1 ? 0 : -1; itemFirst = 0;
+        itemSel = list.size() == 1 ? 0 : -1;
+        offs.put("items", 0f);
         invalidate();
     }
 
@@ -872,237 +1138,475 @@ final class EqView extends View {
         a.readSource(s);
     }
 
+    /** "DMP-A6 · 192.168.1.236" → {"DMP-A6", "192.168.1.236"}. */
+    private static String[] playerLines(ImportSources.Source s) {
+        int i = s.label.lastIndexOf(" · ");
+        if (i > 0) return new String[]{s.label.substring(0, i), s.label.substring(i + 3)};
+        return new String[]{s.label, s.host != null ? s.host : ""};
+    }
+
+    /** Two equal tabs across the left column: Import | Export. */
+    private void tabs(float x, float y, float w) {
+        u.box(x, y, w, Ui.CTRL_H, Ui.BG, Ui.LINE, 1.5f);
+        float sw = (w - 6 - 2) / 2f;
+        String[] t = {"Import", "Export"};
+        for (int i = 0; i < 2; i++) {
+            boolean on = (i == 1) == exportTab;
+            float sx = x + 3 + i * (sw + 2);
+            if (on) u.roundRect(sx, y + 3, sw, Ui.CTRL_H - 6, 2, Ui.S2);
+            u.centered(t[i], sx, y + 3, sw, Ui.CTRL_H - 6, 14, u.s600, on ? Ui.INK : Ui.MUTED);
+            final boolean ex = i == 1;
+            u.hit(sx, y, sw, Ui.CTRL_H, "tab:" + i, () -> { exportTab = ex; focus = null; invalidate(); });
+        }
+    }
+
+    /** A source or destination row: icon, name, a mono line under it. */
+    private void sourceRow(float x, float y, float w, Ui.Icon ic, String name, String sub, boolean on, String key, Runnable r) {
+        u.row(x, y, w, 48, on);
+        u.icon(ic, x + 12, y + 14, 20, on ? Ui.INK : Ui.MUTED);
+        u.text(name, x + 44, y + 21, 15, u.s600, Ui.INK, w - 56);
+        u.text(sub, x + 44, y + 38, 12, u.m400, Ui.MUTED, w - 56);
+        if (r != null) u.hit(x, y, w, 48, key, r);
+    }
+
     private void drawImport() {
-        head("Import an EQ config");
-        float x = 20, w = 300, y = 64;
-        // beta.1-6 (Michael): files first, another player second, export last
-        u.label("FROM A FILE", x, y + 14, Ui.ACCENT);
-        float py = y + 26;
-        if (filesReading) u.text("Reading Download…", x, py + 24, 15, u.h500, Ui.BODY, w);
-        else u.pill(fileItems == null ? ImportSources.FILES_LABEL : ImportSources.FILES_LABEL + " (" + fileItems.size() + ")",
-            x, py, src == FILES, "files", a::readFiles);
-        py += 60;
-        u.label("FROM ANOTHER EVERSOLO", x, py + 14, Ui.ACCENT);
-        py += 26;
+        head("Import / export");
+        headerRight(model, xr());
+        float y = drawBar(CT);
+        float x = Ui.PAD, w = 240;
+        tabs(x, y, w);
+        float rx = x + w + 8, rw = xr() - rx;
+        if (exportTab) { drawExport(x, y, w, rx, rw); return; }
+
+        u.label("FROM", x, y + 40 + 24, Ui.MUTED);
+        float py = y + 40 + 32;
+        String fsub = filesReading ? "Reading Download…" : fileItems == null ? "Tap to read"
+            : fileItems.size() + (fileItems.size() == 1 ? " config" : " configs");
+        sourceRow(x, py, w, Ui.Icon.FILE, ImportSources.FILES_LABEL, fsub, src == FILES, "files", a::readFiles);
+        py += 56;
+        float pillY = CB - 30;
         if (searching) {
-            u.text("Looking on your network…", x, py + 24, 15, u.h500, Ui.BODY, w);
-            py += 40;
+            u.middle("Looking on your network…", x + 4, py, 48, 14, u.s400, Ui.MUTED, w);
+            py += 56;
         } else if (players != null) {
-            if (players.isEmpty()) { u.fitText("No other player found.", x, py + 24, 15, u.h400, Ui.SUB, w); py += 36; }
-            for (int i = 0; i < Math.min(2, players.size()); i++) {
+            if (players.isEmpty()) { u.middle("No other player found.", x + 4, py, 36, 14, u.s400, Ui.MUTED, w); py += 44; }
+            for (int i = 0; i < players.size() && py + 48 <= pillY - 8; i++) {
                 ImportSources.Source s = players.get(i);
-                u.pill(s.label, x, py, s == src, "player:" + i, () -> pickSource(s));
-                py += 44;
+                String[] pl = playerLines(s);
+                sourceRow(x, py, w, Ui.Icon.PLAYER, pl[0], pl[1], s == src, "player:" + i, () -> pickSource(s));
+                py += 56;
             }
         }
-        float pw = u.pill(players == null ? "Find on network" : "Search again", x, py, false, "search",
+        float pw = u.pill(players == null ? "Find on network" : "Search again", x, pillY, "search",
             searching ? null : (Runnable) a::findPlayers);
-        u.pill("Type an address", x + pw + 8, py, false, "type", a::typeAddress);
-        py += 60;
-        u.label("SAVE A COPY", x, py + 14, Ui.ACCENT);   // C5: export lives apart from import
-        py += 26;
-        u.pill("Export all to Download", x, py, false, "export", a::exportAll);
+        u.pill("Type an address", x + pw + 8, pillY, "type", a::typeAddress);
 
-        float rx = 336, rw = u.W - 20 - rx;
-        u.panel(rx, y, rw, 348);
+        float h = CB - y;
+        u.card(rx, y, rw, h);
         if (src == null) {
-            u.label("PICK A SOURCE", rx + 16, y + 26, Ui.ACCENT);
-            u.para("An EverEQ export file in Download, or another Eversolo on your network. EverEQ reads its EQ configs, "
-                + "you pick one, and it becomes a NEW config on this player. Nothing else changes.",
-                rx + 16, y + 36, 15, u.h400, Ui.BODY, rw - 32, 21);
+            u.label("PICK A SOURCE", rx + 16, y + 24, Ui.MUTED);
+            u.rich("An EverEQ export file in Download, or another Eversolo on your network. EverEQ reads its EQ configs, "
+                + "you pick one, and it becomes a **new** config on this player. Nothing else changes.",
+                rx + 16, y + 34, 14, Ui.MUTED, rw - 32, 20, true);
         } else {
-            u.label(src.label.toUpperCase(java.util.Locale.US), rx + 16, y + 26, Ui.ACCENT);
-            if (itemsLoading) u.text("Reading its EQ configs…", rx + 16, y + 60, 15, u.h500, Ui.BODY, rw - 32);
-            else if (itemsError != null) u.para(itemsError, rx + 16, y + 40, 15, u.h400, Ui.BODY, rw - 32, 21);
+            String head = src == FILES ? "FILES IN DOWNLOAD" : playerLines(src)[0].toUpperCase(Locale.US);
+            u.label(head, rx + 16, y + 24, Ui.MUTED);
+            if (itemsLoading) u.text("Reading its EQ configs…", rx + 16, y + 52, 14, u.s500, Ui.MUTED, rw - 32);
+            else if (itemsError != null) u.para(itemsError, rx + 16, y + 34, 14, u.s400, Ui.INK, rw - 32, 20);
             else if (items != null && items.isEmpty()) u.para(src == FILES
                     ? "No EverEQ exports in Download. Export on the other player, then put the file in Download › EverEQ here."
-                    : "No EQ configs there.", rx + 16, y + 40, 15, u.h400, Ui.SUB, rw - 32, 21);
-            else if (items != null)   // C1
-                u.text("Tap one config to copy it to this player.", rx + 16, y + 52, 15, u.h600, Ui.LIGHT, rw - 32);
-            if (items != null && !items.isEmpty() && !itemsLoading && itemsError == null) {
+                    : "No EQ configs there.", rx + 16, y + 34, 14, u.s400, Ui.MUTED, rw - 32, 20);
+            else if (items != null) {
                 int n = items.size();
-                itemFirst = Math.max(0, Math.min(itemFirst, Math.max(0, n - ITEM_MAX)));
-                for (int k = 0; k < Math.min(ITEM_MAX, n - itemFirst); k++) {
-                    int i = itemFirst + k;
+                float top = y + 58, bottom = y + h - 8, lh = bottom - top, step = 38;
+                boolean more = n * step - 2 > lh;
+                String count = n + (n == 1 ? " config" : " configs") + (more ? " · scroll for more" : "");
+                u.textRight(count, rx + rw - 16, y + 24, 12, u.m400, Ui.MUTED);
+                u.text("Pick one config to copy to this player.", rx + 16, y + 46, 14, u.s400, Ui.MUTED, rw - 32);
+                keepVisible("items", step, 36, lh);
+                float o = scrollArea("items", rx, top, rw, lh, n * step - 2);
+                clip(rx, top, rw, lh);
+                for (int i = 0; i < n; i++) {
+                    float ry = top + i * step - o;
+                    if (ry > bottom || ry + 36 < top) continue;
                     EqConfigs.Config cf = items.get(i).parsed;
-                    float ry = y + 66 + k * 46;
                     boolean on = i == itemSel;
-                    u.roundRect(rx + 12, ry, rw - 24, 40, 10, on ? Ui.PANEL_HI : Ui.PANEL);
-                    if (on) u.strokeRect(rx + 13, ry + 1, rw - 26, 38, 10, Ui.ACCENT, 2);
-                    u.circle(rx + 34, ry + 20, 8, on ? Ui.ACCENT : Ui.PANEL, on ? Ui.ACCENT : Ui.MID, 2);   // C2
-                    if (on) u.circle(rx + 34, ry + 20, 3, Ui.DARK_TEXT, Ui.DARK_TEXT, 1);
+                    if (on) u.box(rx + 16, ry, rw - 32, 36, Ui.S2, Ui.ACCENT, 1.5f);
+                    u.radio(rx + 16 + 18, ry + 18, on);
                     String g = listLabel(cf);
-                    float gw = u.measure(g, 13, u.m400);
-                    u.fitText(cf.name, rx + 54, ry + 26, 16, on ? u.h600 : u.h500, Ui.LIGHT, rw - 24 - 56 - gw - 12);
-                    u.textRight(g, rx + rw - 26, ry + 25, 13, u.m400, on ? Ui.ACCENT : Ui.SUB);
+                    float gw = u.measure(g, 12, u.m400);
+                    u.middle(cf.name, rx + 16 + 38, ry, 36, 15, on ? u.s600 : u.s400, Ui.INK, rw - 32 - 38 - gw - 24);
+                    u.middle(g, rx + rw - 16 - 12 - gw, ry, 36, 12, u.m400, Ui.MUTED, gw + 2);
                     final int idx = i;
-                    u.hit(rx + 12, ry, rw - 24, 40, "item:" + i, () -> { itemSel = idx; invalidate(); });
+                    rowHit(rx + 16, ry, rw - 32, 36, top, bottom, "item:" + i, () -> { itemSel = idx; invalidate(); });
                 }
-                if (n > ITEM_MAX) {
-                    float by = y + 66 + ITEM_MAX * 46 + 4;
-                    u.text((itemFirst + 1) + "-" + Math.min(n, itemFirst + ITEM_MAX) + " of " + n, rx + 16, by + 20, 13, u.m400, Ui.SUB, 120);
-                    u.pill("More ›", rx + rw - 16 - u.measure("More ›", 15, u.h500) - 28, by, false, "more",
-                        () -> { itemFirst = itemFirst + ITEM_MAX >= n ? 0 : itemFirst + ITEM_MAX; invalidate(); });
-                }
+                if (more && o < n * step - 2 - lh - 1) u.fadeBottom(rx + 1, bottom - 28, rw - 2, 28, Ui.S1);
+                u.c.restore();
             }
         }
         boolean can = items != null && itemSel >= 0 && itemSel < items.size() && !itemsLoading;
-        String pick = can ? items.get(itemSel).parsed.name : null;
-        if (pick != null && pick.length() > 22) pick = pick.substring(0, 21).trim() + "…";
-        String from = can && src == FILES && items.get(itemSel).file != null ? "the file " + items.get(itemSel).file
+        String from = can && src == FILES && items.get(itemSel).file != null ? "`" + items.get(itemSel).file + "`"
             : src != null ? src.label : "";
         footer("Only the config you pick is copied, as a new config. Nothing on the other player changes.",   // C4
-            new String[]{"Back", can ? "Import \u201C" + pick + "\u201D" : "Pick a config"},   // C3
-            new String[]{"back", "primary"},
-            new Runnable[]{() -> go(Screen.CONFIGS), can ? () -> a.importItem(items.get(itemSel), from) : null});
+            null, null, null, null, "Import this config", null, can ? () -> a.importItem(items.get(itemSel), from) : null);
     }
 
-    // ---------------------------------------------------------------- Settings
+    /** 1.0.3 Export tab: Files in Download only (a copy never goes to another player); pick which configs. */
+    private void drawExport(float x, float y, float w, float rx, float rw) {
+        u.label("TO", x, y + 40 + 24, Ui.MUTED);
+        sourceRow(x, y + 40 + 32, w, Ui.Icon.DOWNLOAD, ImportSources.FILES_LABEL, "One .json file per config", true, "dest", null);
+        float h = CB - y;
+        u.card(rx, y, rw, h);
+        u.label("CONFIGS ON THIS PLAYER", rx + 16, y + 24, Ui.MUTED);
+        int picked = 0;
+        if (configs == null) {
+            u.para(loading ? "Reading the EQ configs…" : configsError != null ? configsError : "The player didn't answer.",
+                rx + 16, y + 34, 14, u.s400, Ui.MUTED, rw - 32, 20);
+        } else {
+            int n = configs.size();
+            for (EqConfigs.Config cf : configs) if (!exportOff.contains(cf.id)) picked++;
+            boolean all = picked == n;
+            String sl = all ? "Select none" : "Select all";
+            u.pill(sl, rx + rw - 16 - u.pillWidth(sl), y + 10, "selall", () -> {
+                if (picked(configs) == configs.size()) for (EqConfigs.Config cf : configs) exportOff.add(cf.id);
+                else exportOff.clear();
+                invalidate();
+            });
+            float top = y + 48, bottom = y + h - 8, lh = bottom - top, step = 34;
+            keepVisible("exp", step, 34, lh);
+            float o = scrollArea("exp", rx, top, rw, lh, n * step);
+            clip(rx, top, rw, lh);
+            for (int i = 0; i < n; i++) {
+                float ry = top + i * step - o;
+                if (ry > bottom || ry + step < top) continue;
+                EqConfigs.Config cf = configs.get(i);
+                boolean on = !exportOff.contains(cf.id);
+                u.checkbox(rx + 16 + 8, ry + 8, on);
+                String g = listLabel(cf);
+                float gw = u.measure(g, 12, u.m400);
+                u.middle(cf.name, rx + 16 + 38, ry, step, 15, u.s400, on ? Ui.INK : Ui.MUTED, rw - 32 - 38 - gw - 24);
+                u.middle(g, rx + rw - 16 - 12 - gw, ry, step, 12, u.m400, Ui.MUTED, gw + 2);
+                rowHit(rx + 16, ry, rw - 32, step, top, bottom, "exp:" + i, () -> {
+                    if (!exportOff.remove(cf.id)) exportOff.add(cf.id);
+                    invalidate();
+                });
+            }
+            if (o < n * step - lh - 1) u.fadeBottom(rx + 1, bottom - 28, rw - 2, 28, Ui.S1);
+            u.c.restore();
+        }
+        final int count = picked;
+        footer("Saves copies only. Nothing on this player changes.", null, null, null, null,
+            "Export " + count + (count == 1 ? " config" : " configs"), Ui.Icon.DOWNLOAD, count == 0 ? null : () -> {
+                Set<Integer> ids = new HashSet<>();
+                for (EqConfigs.Config cf : configs) if (!exportOff.contains(cf.id)) ids.add(cf.id);
+                a.exportConfigs(ids);
+            });
+    }
+
+    private int picked(List<EqConfigs.Config> l) {
+        int n = 0;
+        for (EqConfigs.Config cf : l) if (!exportOff.contains(cf.id)) n++;
+        return n;
+    }
+
+    /** After an export: the result on this screen. */
+    void exported(boolean ok, String text) {
+        bar(Screen.IMPORT, ok ? Ui.BAR_OK : Ui.BAR_DANGER, null, text, null);
+    }
+
+    // ---------------------------------------------------------------- settings
 
     private void drawSettings() {
         head("Settings");
-        headerRight("EverEQ " + version);
-        float x = 20, w = u.W - 40, y = 64;
+        headerRight("EverEQ " + version, xr());
+        // Q4 (Michael, device test 12/16): no footer here, so both cards run to the bottom and the list gets a fifth
+        // row, My other apps; "Not affiliated with Eversolo." moves into About on the right
+        float y = drawBar(CT), h = FOOT_Y + Ui.CTRL_H - y;
+        float x = Ui.PAD, w = Math.min(452, (xr() - x) * 0.62f), ax = x + w + 8, aw = xr() - ax;
+        u.card(x, y, w, h);
+        float rh = h / 5f;
         String st = checkStatus != null && System.currentTimeMillis() < checkStatusUntil ? checkStatus : null;
-        settingRow(x, y, w, "Updates", "Checks GitHub at most once a day when you open EverEQ. Nothing else is sent.");
-        u.button(st != null ? st : "Check for updates", x + w - 16 - u.buttonWidth(st != null ? st : "Check for updates"), y + 8, false, "chk", a::checkUpdates);
-        y += ROW_STEP;
-        settingRow(x, y, w, "Beta updates", beta ? "On: also offers test builds before they're released. Expect rough edges."
-            : "Off: only full releases.");
-        drawSwitch(x + w - 16 - 52, y + 14, beta);
-        y += ROW_STEP;
-        settingRow(x, y, w, "Release notes", "What's new in each version of EverEQ.");
-        u.button("Release notes", x + w - 16 - u.buttonWidth("Release notes"), y + 8, false, "notes",
-            () -> showNotes("EverEQ release notes", ReleaseNotes.all(), null, null));
-        y += ROW_STEP;
-        settingRow(x, y, w, "Feedback", "A bug, an idea, or it works on your model? Scan a code to tell me.");   // 1.0.2
-        u.button("Send feedback", x + w - 16 - u.buttonWidth("Send feedback"), y + 8, false, "feedback",
-            () -> a.feedback(settingsFrom));
-        y += ROW_STEP;
-        u.panel(x, y, w, 76);
-        u.text("About", x + 16, y + 24, 16, u.h600, Ui.LIGHT, w - 32);
-        u.para(DISCLAIMER + " Put on player only ever adds a new config; EverEQ never changes or deletes yours. "
-            + "Your audiogram stays here. By Michael Albers, youtube.com/@malbers. Not affiliated with Eversolo.",
-            x + 16, y + 28, 13, u.h400, Ui.BODY, w - 32, 18);
-        footer("", new String[]{"Back"}, new String[]{"primary"}, new Runnable[]{() -> go(settingsFrom)});
+        String chk = st != null ? st : "Check now";
+        float bw = u.buttonWidth(chk, null);
+        settingRow(x, y, w, rh, "Updates", "Checks GitHub at most once a day when you open EverEQ. Nothing else is sent.", bw + 16);
+        u.button(chk, null, x + w - 16 - bw, y + (rh - 40) / 2, false, "chk", a::checkUpdates);
+        u.divider(x, y + rh, x + w);
+        settingRow(x, y + rh, w, rh, "Beta updates", beta ? "On: also offers test builds before they're released. Expect rough edges."
+            : "Off: only full releases.", 110);
+        float sx = x + w - 16 - 40 - 8 - 52;
+        u.toggle(sx, y + rh + (rh - 28) / 2, beta);
+        u.middle(beta ? "ON" : "OFF", x + w - 16 - 40, y + rh, rh, 13, u.m400, Ui.MUTED, 40);
+        u.hit(x, y + rh, w, rh, "beta", a::toggleBeta);
+        u.divider(x, y + 2 * rh, x + w);
+        settingRow(x, y + 2 * rh, w, rh, "Release notes", "What's new in each version of EverEQ.", 40);
+        u.icon(Ui.Icon.CHEVRON_RIGHT, x + w - 16 - 20, y + 2 * rh + (rh - 20) / 2, 20, Ui.MUTED);
+        u.hit(x, y + 2 * rh, w, rh, "notes", () -> showNotes("EverEQ release notes", ReleaseNotes.all(), null, null));
+        u.divider(x, y + 3 * rh, x + w);
+        settingRow(x, y + 3 * rh, w, rh, "Feedback", "A bug, an idea, or it works on your model? Scan a code to tell me.", 40);   // 1.0.2
+        u.icon(Ui.Icon.CHEVRON_RIGHT, x + w - 16 - 20, y + 3 * rh + (rh - 20) / 2, 20, Ui.MUTED);
+        u.hit(x, y + 3 * rh, w, rh, "feedback", () -> a.feedback(settingsFrom));
+        u.divider(x, y + 4 * rh, x + w);
+        settingRow(x, y + 4 * rh, w, rh, "My other apps", OtherApps.LABEL, 40);   // Q4
+        u.icon(Ui.Icon.CHEVRON_RIGHT, x + w - 16 - 20, y + 4 * rh + (rh - 20) / 2, 20, Ui.MUTED);
+        u.hit(x, y + 4 * rh, w, rh, "apps", () -> { appSel = OtherApps.FIRST; go(Screen.APPS); });
+
+        u.card(ax, y, aw, h);
+        u.label("ABOUT", ax + 16, y + 24, Ui.MUTED);
+        float ty = u.para(DISCLAIMER, ax + 16, y + 34, 15, u.s400, Ui.INK, aw - 32, 21);
+        u.para("Put on player only ever adds a new config. EverEQ never changes or deletes yours. Your audiogram stays "
+            + "on this player.", ax + 16, ty + 8, 14, u.s400, Ui.MUTED, aw - 32, 20);
+        // Q3 (Michael 12/16: "instead of my full name for now use my handle"); Q4: not affiliated moves here
+        u.text("By @malbers", ax + 16, y + h - 12 - 18 - 5, 13, u.s400, Ui.MUTED, aw - 32);
+        u.text("Not affiliated with Eversolo.", ax + 16, y + h - 12 - 5, 13, u.s400, Ui.MUTED, aw - 32);
     }
 
-    /** 1.0.2: rows 60 tall, 68 apart (were 64 / 76), to fit a fourth row (Feedback) above the footer. */
-    private static final float ROW_H = 60, ROW_STEP = 68;
+    // ---------------------------------------------------------------- my other apps (Q5: EverSignal's My free apps)
 
-    private void settingRow(float x, float y, float w, String title, String desc) {
-        u.panel(x, y, w, ROW_H);
-        u.text(title, x + 16, y + 25, 17, u.h600, Ui.LIGHT, 300);
-        u.fitText(desc, x + 16, y + 47, 14, u.h400, Ui.SUB, w - 32 - 220);
+    private int appSel = OtherApps.FIRST;
+    private final android.graphics.drawable.Drawable[] appIcons = new android.graphics.drawable.Drawable[OtherApps.APPS.length];
+    private static final int[] APP_ICONS = {R.drawable.ic_app_eversignal, R.drawable.ic_app_addmycoverart, R.drawable.ic_app_fixmyrips};
+
+    /**
+     * Q5 (Michael, device test 12/16: "mirror the screen from eversignal"): EverSignal's My free apps in EverEQ's
+     * look. Left: the heading and one tile per app (its real icon, name over caption, a Free pill), the picked one
+     * outlined; right: the picked app's README as one big QR. One is always picked.
+     */
+    private void drawApps() {
+        head("My other apps");
+        float y = drawBar(CT), h = CB - y;
+        float qw = 232, x = Ui.PAD, w = xr() - qw - 8 - x;
+        u.card(x, y, w, h);
+        float tx = x + 16, tw = w - 32;
+        u.label("FREE APPS I MADE FOR THE EVERSOLO", tx, y + 24, Ui.MUTED);
+        float top = y + 36, th = (y + h - 8 - top) / OtherApps.APPS.length;
+        float pillW = u.measure("Free", 12, u.s600) + 18, capW = tw - 48 - 12 - 12 - pillW;
+        for (int i = 0; i < OtherApps.APPS.length; i++) {
+            OtherApps.App ap = OtherApps.APPS[i];
+            float ty = top + i * th;
+            boolean on = i == appSel;
+            if (on) u.box(tx - 8, ty + 2, tw + 16, th - 4, Ui.S2, Ui.ACCENT, 1.5f);
+            else if (i > 0 && i - 1 != appSel) u.divider(tx, ty, tx + tw);
+            appIcon(i, tx, ty + (th - 48) / 2, 48);
+            float nx = tx + 48 + 12;
+            List<String> cl = u.wrap(ap.caption, 12, u.s400, capW);
+            while (cl.size() > 3) cl.remove(cl.size() - 1);
+            float block = 20 + cl.size() * 16, by = ty + (th - block) / 2;
+            u.text(ap.name, nx, by + 15, 15, u.s600, Ui.INK, capW);
+            float ly = by + 20;
+            for (String l : cl) { ly += 16; u.text(l, nx, ly - 4, 12, u.s400, Ui.MUTED, capW + 4); }
+            float px = tx + tw - pillW;
+            u.box(px, ty + (th - 22) / 2, pillW, 22, Ui.OK_BG, Ui.OK_EDGE, 1);
+            u.centered("Free", px, ty + (th - 22) / 2, pillW, 22, 12, u.s600, Ui.OK);
+            final int idx = i;
+            u.hit(tx - 8, ty, tw + 16, th, "app:" + i, () -> { appSel = idx; invalidate(); });
+        }
+        float qx = xr() - qw;
+        u.card(qx, y, qw, h);
+        float qs = Math.min(qw - 32, h - 16 - 60);
+        u.qrBox(OtherApps.qrUrl(appSel), qx + (qw - qs) / 2, y + 12, qs);
+        float py = u.para(OtherApps.qrCaption(appSel), qx + 16, y + 12 + qs + 4, 12, u.s400, Ui.INK, qw - 32, 16);
+        u.para(OtherApps.HINT, qx + 16, py, 12, u.s400, Ui.MUTED, qw - 32, 16);
+        footer("All free, and made for the same Eversolo.", null, null, null, null, null, null, null);
     }
 
-    /** Switch: track 52 x 32, knob 26 inset 3 (EverSignal). Tap target 44 tall. */
-    private void drawSwitch(float x, float y, boolean on) {
-        u.roundRect(x, y, 52, 32, 16, on ? 0xFF4CC27A : 0x2EF4F1EC);
-        u.circle(on ? x + 52 - 3 - 13 : x + 3 + 13, y + 16, 13, Ui.LIGHT, Ui.LIGHT, 0.1f);
-        u.hit(x - 12, y + 16 - 22, 52 + 24, 44, "beta", a::toggleBeta);
+    /** The app's own launcher icon: its background colour, its 108-unit foreground showing the middle 72. */
+    private void appIcon(int i, float x, float y, float sz) {
+        u.roundRect(x, y, sz, sz, 10, OtherApps.APPS[i].iconBg);
+        if (appIcons[i] == null) {
+            try { appIcons[i] = getContext().getDrawable(APP_ICONS[i]); } catch (Exception e) { appIcons[i] = null; }
+        }
+        if (appIcons[i] == null) return;
+        float full = sz * 108f / 72f, off = (full - sz) / 2;
+        u.c.save();
+        android.graphics.Path clipPath = new android.graphics.Path();
+        clipPath.addRoundRect(new RectF(u.X(x), u.Y(y), u.X(x + sz), u.Y(y + sz)), 10 * u.s, 10 * u.s, android.graphics.Path.Direction.CW);
+        u.c.clipPath(clipPath);
+        appIcons[i].setBounds(Math.round(u.X(x - off)), Math.round(u.Y(y - off)), Math.round(u.X(x - off + full)), Math.round(u.Y(y - off + full)));
+        appIcons[i].draw(u.c);
+        u.c.restore();
     }
 
-    // ---------------------------------------------------------------- dialog + toast
+    private void settingRow(float x, float y, float w, float h, String title, String desc, float rightW) {
+        float tw = w - 32 - rightW;
+        List<String> dl = u.wrap(desc, 13, u.s400, tw);
+        float total = 22 + 2 + dl.size() * 18;
+        float ty = y + (h - total) / 2;
+        u.text(title, x + 16, ty + 17, 16, u.s600, Ui.INK, tw);
+        float dy = ty + 24;
+        for (String l : dl) { dy += 18; u.text(l, x + 16, dy - 5, 13, u.s400, Ui.MUTED, tw + 4); }
+    }
+
+    // ---------------------------------------------------------------- sheets + toast
 
     /** A release-note bullet's headline: up to the first "!" or "?" (60 characters at most), then the rest. */
     static final java.util.regex.Pattern HEADLINE = java.util.regex.Pattern.compile("^([^.!?]{1,60}[!?]) (.+)$");
 
-    private void drawDialog() {
-        u.rect(-u.ox / u.s, -u.oy / u.s, u.W + 2 * u.ox / u.s, Ui.H + 2 * u.oy / u.s, 0xE6000000);
-        u.hit(-u.ox / u.s, -u.oy / u.s, u.W + 2 * u.ox / u.s, Ui.H + 2 * u.oy / u.s, null, () -> { });   // nothing behind it
-        float w = Math.min(680, u.W - 80), x = (u.W - w) / 2, y = 36, h = 408;
-        u.roundRect(x, y, w, h, 14, Ui.DIALOG);
-        u.fitText(dlgTitle, x + 24, y + 40, 20, u.h600, Ui.LIGHT, w - 48);
-        float top = y + 58, bottom = y + h - 70, cw = w - 48;
+    private void drawSheet() {
+        float fx = -u.ox / u.s, fy = -u.oy / u.s, fw = u.W + 2 * u.ox / u.s, fh = Ui.H + 2 * u.oy / u.s;
+        u.rect(fx, fy, fw, fh, Ui.SCRIM);
+        u.hit(fx, fy, fw, fh, null, () -> { });   // nothing behind it
+        if (dlgWide) drawWideSheet(); else drawNarrowSheet();
+    }
+
+    /** The 440 px sheet: title, a sentence or two, the NAME box (if any), Cancel and the action. */
+    private void drawNarrowSheet() {
+        float w = 440, x = (u.W - w) / 2, iw = w - 32;
+        float msgH = 0;
+        for (String l : dlgLines) msgH += l.isEmpty() ? 8 : u.rich(l, 0, 0, 14, Ui.MUTED, iw, 20, false);
+        boolean in = inputOk != null;
+        float inH = in ? 12 + 16 + 4 + 40 + (inputError != null ? 4 + u.paraHeight(inputError, 12, u.s400, iw, 16) : 0) : 0;
+        boolean btns = dlgCancel != null;
+        float h = 16 + 22 + 12 + msgH + inH + (btns ? 16 + 40 : 0) + 16;
+        float y = in ? 24 : Math.max(16, (Ui.H - h) / 2);   // with the keyboard up, the sheet sits high
+        u.box(x, y, w, h, Ui.S1, Ui.LINE, 1.5f);
+        u.text(dlgTitle, x + 16, y + 16 + 17, 16, u.s600, Ui.INK, iw);
+        float ty = y + 16 + 22 + 12;
+        for (String l : dlgLines) {
+            if (l.isEmpty()) { ty += 8; continue; }
+            ty = u.rich(l, x + 16, ty, 14, Ui.MUTED, iw, 20, true);
+        }
+        if (in) {
+            u.label("NAME", x + 16, ty + 12 + 12, Ui.MUTED);
+            float by = ty + 12 + 16 + 4;
+            u.box(x + 16, by, iw, 40, Ui.BG, Ui.ACCENT, 2);
+            placeInput(x + 16, by, iw, 40);
+            ty = by + 40;
+            if (inputError != null) ty = u.para(inputError, x + 16, ty + 4, 12, u.s400, Ui.DANGER, iw, 16);
+        }
+        if (!btns) return;
+        float bx = x + w - 16, by = y + h - 16 - 40;
+        boolean act = dlgRun != null;
+        if (act) {
+            bx -= u.buttonWidth(dlgAction, null);
+            u.button(dlgAction, null, bx, by, true, "dlg:action", this::sheetConfirm);
+            bx -= 8;
+            bx -= u.buttonWidth(dlgCancel, null);
+            u.button(dlgCancel, null, bx, by, false, "dlg:cancel", this::closeDialog);
+        } else {
+            bx -= u.buttonWidth(dlgCancel, null);
+            u.button(dlgCancel, null, bx, by, true, "dlg:cancel", this::closeDialog);
+        }
+    }
+
+    /** The big sheet for release notes, explainers and QR codes: scrolls, one primary button. */
+    private void drawWideSheet() {
+        float w = Math.min(640, u.W - 64), x = (u.W - w) / 2, y = 16, h = Ui.H - 32;
+        u.box(x, y, w, h, Ui.S1, Ui.LINE, 1.5f);
+        u.text(dlgTitle, x + 16, y + 16 + 17, 16, u.s600, Ui.INK, w - 32);
+        float top = y + 46, bottom = y + h - 16 - 40 - 12, cw = w - 32;
         if (dlgQr != null) {   // B15: the QR on the right, the words beside it
-            float qs = 230;
-            u.qrBox(dlgQr, x + w - 24 - qs, top + 4, qs);
-            cw = w - 48 - qs - 24;
+            float qs = Math.min(220, bottom - top);
+            u.qrBox(dlgQr, x + w - 16 - qs, top, qs);
+            cw = w - 32 - qs - 16;
         }
         List<Object[]> rows = new ArrayList<>();   // {text, size, typeface, colour, gapBefore}
         for (String l : dlgLines) {
-            if (l.startsWith("# ")) rows.add(new Object[]{l.substring(2), 16f, u.h600, Ui.ACCENT, 10f});
-            else if (l.startsWith("## ")) rows.add(new Object[]{l.substring(3), 15f, u.h600, Ui.LIGHT, 6f});
-            else if (l.isEmpty()) rows.add(new Object[]{"", 15f, u.h400, Ui.BODY, 0f});
+            if (l.startsWith("# ")) rows.add(new Object[]{l.substring(2), 15f, u.s600, Ui.INK, 12f});
+            else if (l.startsWith("## ")) rows.add(new Object[]{l.substring(3), 14f, u.s600, Ui.ACCENT, 8f});
+            else if (l.isEmpty()) rows.add(new Object[]{"", 14f, u.s400, Ui.MUTED, 0f});
             else {
                 boolean bullet = l.startsWith("• ");
                 String body = bullet ? l.substring(2) : l;
                 java.util.regex.Matcher hm = HEADLINE.matcher(body);
                 if (bullet && hm.matches()) {   // 1.0.2: "Put on player!" bold on its own row, like a headline
-                    rows.add(new Object[]{"• " + hm.group(1), 15f, u.h600, Ui.LIGHT, 8f});
-                    for (String wl : u.wrap(hm.group(2), 15, u.h400, cw - 18)) rows.add(new Object[]{"  " + wl, 15f, u.h400, Ui.BODY, 0f});
+                    rows.add(new Object[]{"• " + hm.group(1), 14f, u.s600, Ui.INK, 8f});
+                    for (String wl : u.wrap(hm.group(2), 14, u.s400, cw - 14)) rows.add(new Object[]{"   " + wl, 14f, u.s400, Ui.MUTED, 0f});
                     continue;
                 }
-                List<String> wr = u.wrap(body, 15, u.h400, cw - (bullet ? 18 : 0));
+                List<String> wr = u.wrap(body, 14, u.s400, cw - (bullet ? 14 : 0));
                 for (int i = 0; i < wr.size(); i++)
-                    rows.add(new Object[]{(bullet ? (i == 0 ? "• " : "  ") : "") + wr.get(i), 15f, u.h400, Ui.BODY, i == 0 ? 4f : 0f});
+                    rows.add(new Object[]{(bullet ? (i == 0 ? "• " : "   ") : "") + wr.get(i), 14f, u.s400, bullet ? Ui.MUTED : Ui.INK, i == 0 ? 4f : 0f});
             }
         }
         float total = 0;
-        for (Object[] r : rows) total += 21 + (float) r[4];
-        dlgMax = Math.max(0, total - (bottom - top));
-        dlgScroll = Math.max(0, Math.min(dlgScroll, dlgMax));
-        u.c.save();
-        u.c.clipRect(u.X(x), u.Y(top), u.X(x + w), u.Y(bottom));
-        float ly = top - dlgScroll;
+        for (Object[] r : rows) total += 20 + (float) r[4];
+        float o = scrollArea("dlg", x, top, cw + 16, bottom - top, total);
+        clip(x, top, w, bottom - top);
+        float ly = top - o;
         for (Object[] r : rows) {
-            ly += (float) r[4] + 21;
-            if (ly > top - 4 && ly < bottom + 24) u.text((String) r[0], x + 24, ly - 5, (float) r[1], (android.graphics.Typeface) r[2], (int) r[3], cw);
+            ly += (float) r[4] + 20;
+            if (ly > top - 4 && ly < bottom + 24) u.text((String) r[0], x + 16, ly - 6, (float) r[1], (android.graphics.Typeface) r[2], (int) r[3], cw);
         }
+        if (o < total - (bottom - top) - 1) u.fadeBottom(x + 1, bottom - 28, cw + 16, 28, Ui.S1);
         u.c.restore();
-        if (dlgMax > 0) u.text(dlgScroll < dlgMax ? "▼ scroll for more" : "", x + 24, y + h - 40, 13, u.h400, Ui.SUB, 200);
-        boolean act = dlgRun != null;
-        if (dlgCancel == null) return;   // busy: no buttons until done()
-        String[] labels = act ? new String[]{dlgCancel, dlgAction} : new String[]{dlgCancel};
-        String[] keys = act ? new String[]{"dlg:cancel", "dlg:action"} : new String[]{"dlg:cancel"};
-        Runnable[] runs = act ? new Runnable[]{this::closeDialog, () -> { Runnable r = dlgRun; closeDialog(); r.run(); }}
-            : new Runnable[]{this::closeDialog};
-        u.buttonRow(x + w - 20, y + h - 60, labels, keys, runs);
+        float bx = x + w - 16, by = y + h - 16 - 40;
+        if (dlgRun != null) {
+            bx -= u.buttonWidth(dlgAction, null);
+            u.button(dlgAction, null, bx, by, true, "dlg:action", this::sheetConfirm);
+            bx -= 8 + u.buttonWidth(dlgCancel, null);
+            u.button(dlgCancel, null, bx, by, false, "dlg:cancel", this::closeDialog);
+        } else if (dlgCancel != null) {
+            bx -= u.buttonWidth(dlgCancel, null);
+            u.button(dlgCancel, null, bx, by, true, "dlg:cancel", this::closeDialog);
+        }
+        if (o < total - (bottom - top) - 1) u.text("Scroll for more", x + 16, by + 25, 12, u.s400, Ui.MUTED, 200);
+    }
+
+    /** Lays the real EditText over the drawn NAME box (pixels), only when it moved. */
+    private void placeInput(float x, float y, float w, float h) {
+        if (input == null) return;
+        RectF px = new RectF(u.X(x + 2), u.Y(y + 2), u.X(x + w - 2), u.Y(y + h - 2));
+        if (px.equals(inputAt)) return;
+        inputAt.set(px);
+        final float s = u.s;
+        post(() -> {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(px.width()), Math.round(px.height()));
+            lp.leftMargin = Math.round(px.left);
+            lp.topMargin = Math.round(px.top);
+            input.setLayoutParams(lp);
+            input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * s);
+            int pad = Math.round(10 * s);
+            input.setPadding(pad, 0, pad, 0);
+            input.setTypeface(u.s400);
+            if (input.getVisibility() == View.VISIBLE && !input.hasFocus()) input.requestFocus();
+        });
     }
 
     private void drawToast() {
-        float w = Math.min(u.measure(toast, 15, u.h500) + 40, u.W - 80);
-        float x = (u.W - w) / 2, y = 362;
-        u.roundRect(x, y, w, 40, 20, 0xF02A2624);
-        u.fitText(toast, x + 20, y + 26, 15, u.h500, Ui.LIGHT, w - 40);
+        float w = Math.min(u.measure(toast, 13, u.s500) + 32, u.W - 64);
+        float x = (u.W - w) / 2, y = FOOT_Y - 46;
+        u.box(x, y, w, 36, Ui.S2, Ui.LINE, 1.5f);
+        u.middle(toast, x + 16, y, 36, 13, u.s500, Ui.INK, w - 32);
     }
 
     // ================================================================ input
 
-    private float downX, downY, downScroll;
-    private int downFirst;
-    private float downReport;
-    private boolean dragging, downInList;
+    private float downX, downY, downOff;
+    private Area dragArea;
+    private boolean dragging;
+
+    private Area areaAt(float px, float py) {
+        for (int i = areas.size() - 1; i >= 0; i--) if (areas.get(i).r.contains(px, py)) return areas.get(i);
+        return null;
+    }
+
+    /** B12: the mouse wheel (and a phone mirror's scroll) arrives as ACTION_SCROLL, not as a touch. */
+    @Override public boolean onGenericMotionEvent(MotionEvent e) {
+        if (e.getAction() != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(e);
+        float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+        if (v == 0) return super.onGenericMotionEvent(e);
+        Area ar = areaAt(e.getX(), e.getY());
+        if (ar == null && dlgTitle != null) for (Area x : areas) if (x.id.equals("dlg")) ar = x;
+        if (ar == null || ar.max <= 0) return super.onGenericMotionEvent(e);
+        keyMode = false;
+        offs.put(ar.id, Math.max(0, Math.min(ar.max, off(ar.id) + (v > 0 ? -48 : 48))));
+        invalidate();
+        return true;
+    }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = e.getX(); downY = e.getY(); downScroll = dlgScroll; dragging = false;
-                downFirst = listFirst;
-                downReport = reportScroll;
-                downInList = screen == Screen.CONFIGS && dlgTitle == null && configs != null && configs.size() > LIST_MAX
-                    && downX >= u.X(20) && downX <= u.X(320) && downY >= u.Y(64) && downY <= u.Y(64 + LIST_MAX * 60);
+                downX = e.getX(); downY = e.getY(); dragging = false;
+                dragArea = areaAt(downX, downY);
+                if (dlgTitle != null && dragArea != null && !dragArea.id.equals("dlg")) dragArea = null;
+                downOff = dragArea == null ? 0 : off(dragArea.id);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (downInList && (dragging || Math.abs(e.getY() - downY) > 12 * u.s)) {   // B2: drag the config list
+                if (dragArea != null && dragArea.max > 0 && (dragging || Math.abs(e.getY() - downY) > 12 * u.s)) {
                     dragging = true;
                     keyMode = false;
-                    int moved = Math.round((e.getY() - downY) / (60 * u.s));
-                    listFirst = Math.max(0, Math.min(configs.size() - LIST_MAX, downFirst - moved));
-                    invalidate();
-                    return true;
-                }
-                if (screen == Screen.CHECK && dlgTitle == null && reportMax > 0 && downX < u.X(u.W - 326)
-                        && (dragging || Math.abs(e.getY() - downY) > 12 * u.s)) {   // B14: drag the S5 list
-                    dragging = true;
-                    reportScroll = Math.max(0, Math.min(reportMax, downReport - (e.getY() - downY) / u.s));
-                    invalidate();
-                    return true;
-                }
-                if (dlgTitle != null && Math.abs(e.getY() - downY) > 12 * u.s) {
-                    dragging = true;
-                    dlgScroll = Math.max(0, Math.min(dlgMax, downScroll - (e.getY() - downY) / u.s));
+                    offs.put(dragArea.id, Math.max(0, Math.min(dragArea.max, downOff - (e.getY() - downY) / u.s)));
                     invalidate();
                 }
                 return true;
@@ -1130,6 +1634,7 @@ final class EqView extends View {
         keyMode = true;
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { back(); invalidate(); return true; }
         if (focus == null || hit(focus) == null) focus = defaultFocus();
+        if (focus == null) { invalidate(); return true; }
         if (!wasKey && code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) { invalidate(); return true; }  // first press shows the ring
         int dx = 0, dy = 0;
         switch (code) {
@@ -1152,29 +1657,47 @@ final class EqView extends View {
             default:
                 return false;
         }
-        if (dlgTitle != null && dy != 0 && dlgMax > 0) { dlgScroll = Math.max(0, Math.min(dlgMax, dlgScroll + dy * 60)); invalidate(); return true; }
+        if (dlgTitle != null) {
+            if (dy < 0 && inputOk != null && input != null) { keyMode = false; input.requestFocus(); invalidate(); return true; }
+            Area d = null;
+            for (Area x : areas) if (x.id.equals("dlg")) d = x;
+            if (dy != 0 && d != null && d.max > 0) { offs.put("dlg", Math.max(0, Math.min(d.max, off("dlg") + dy * 48))); invalidate(); return true; }
+        }
         if (focus.startsWith("cell:")) {
             if (dy != 0) { editCell = focus; stepCell(-dy); return true; }   // ▲ = +5 dB, ▼ = -5 dB
             if (moveCell(dx)) { invalidate(); return true; }
             // ▲▼ edit the cells, so the arrows can't leave the grid downwards: ▶ past the last cell goes to the
-            // pills under it (from there ▼ reaches the options and the buttons, ▲ comes back to the cells)
+            // tools under it (from there ▼ reaches the options and the buttons, ▲ comes back to the cells)
             if (dx > 0 && focus.equals("cell:R:" + (N - 1))) { focus = "minus"; invalidate(); return true; }
         }
-        if (screen == Screen.CONFIGS && dy != 0 && focus.startsWith("cfg:") && configs != null) {
-            int n = sel + dy;
-            if (n >= 0 && n < configs.size()) { sel = n; focus = "cfg:" + n; invalidate(); return true; }
-        }
+        if (dy != 0 && listStep("cfg:", "cfg", configs == null ? 0 : configs.size(), dy, i -> sel = i)) return true;
+        if (dy != 0 && listStep("item:", "items", items == null ? 0 : items.size(), dy, i -> itemSel = i)) return true;
+        if (dy != 0 && listStep("exp:", "exp", configs == null ? 0 : configs.size(), dy, null)) return true;
         String next = nearest(hit(focus), dx, dy);
-        if (next == null && screen == Screen.CHECK && dy != 0 && reportMax > 0) {   // B14: ▲▼ scroll the list
-            reportScroll = Math.max(0, Math.min(reportMax, reportScroll + dy * 60));
-            invalidate();
-            return true;
+        if (next == null && dy != 0) {   // B14: ▲▼ scroll a list that has nothing more to focus (the check)
+            for (Area ar : areas) if (ar.max > 0 && !ar.id.equals("dlg")) {
+                offs.put(ar.id, Math.max(0, Math.min(ar.max, off(ar.id) + dy * 48)));
+                invalidate();
+                return true;
+            }
         }
         if (next != null) {
             focus = next;
             if (next.startsWith("cell:")) editCell = next;
             if (next.startsWith("cfg:")) sel = Integer.parseInt(next.substring(4));
         }
+        invalidate();
+        return true;
+    }
+
+    /** ▲▼ inside a scrolling list: the next row, scrolled into view (rows off screen have no hit to find). */
+    private boolean listStep(String prefix, String area, int n, int dy, Ui.IntRun select) {
+        if (!focus.startsWith(prefix)) return false;
+        int i = Integer.parseInt(focus.substring(prefix.length())) + dy;
+        if (i < 0 || i >= n) return false;
+        if (select != null) select.run(i);
+        focus = prefix + i;
+        wantRow.put(area, i);
         invalidate();
         return true;
     }
@@ -1215,15 +1738,8 @@ final class EqView extends View {
 
     void back() {
         if (dlgTitle != null) { closeDialog(); return; }
-        switch (screen) {
-            case CONFIGS: a.finishApp(); break;
-            case AUDIOGRAM: go(Screen.CONFIGS); break;
-            case RESULT: go(Screen.AUDIOGRAM); break;
-            case GUIDE: go(Screen.RESULT); break;
-            case CHECK: go(madeHere ? Screen.RESULT : Screen.GUIDE); break;   // L4
-            case IMPORT: go(Screen.CONFIGS); break;
-            case SETTINGS: go(settingsFrom); break;
-        }
+        Screen to = backTarget();
+        if (to == null) a.finishApp(); else go(to);
     }
 
     // for MainActivity's save-name and the check

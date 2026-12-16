@@ -63,6 +63,13 @@ final class ImportSources {
         return n + " " + date + ".json";
     }
 
+    /** 1.0.3 Export tab: only the configs picked (by id), in the player's own order. */
+    static List<Item> picked(List<Item> all, java.util.Set<Integer> ids) {
+        List<Item> out = new ArrayList<>();
+        for (Item it : all) if (ids.contains(it.parsed.id)) out.add(it);
+        return out;
+    }
+
     /** E2: one config as its own export file: {"dspConfig": {...}} (import reads it back as one config). */
     static String exportText(JSONObject config) {
         try {

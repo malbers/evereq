@@ -12,8 +12,8 @@ android {
         targetSdk 29
         // Version names: final 1.0.N = code N*100; betas 1.0.(N+1)-beta.K; private test builds
         // 1.0.(N+1)-beta.K-M. The code goes up by one on every build so each installs over the last.
-        versionCode 200
-        versionName '1.0.2'
+        versionCode 300
+        versionName '1.0.3'
     }
 
     buildFeatures { buildConfig true }

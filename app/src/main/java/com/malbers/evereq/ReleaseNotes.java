@@ -21,6 +21,14 @@ public final class ReleaseNotes {
      * (hifi/files/evereq/release-notes-long-github.md in Michael's repo).
      */
     static final String[][] NOTES = {
+        {"1.0.3", "2026-12-16",
+            "A whole new look! I focused on functionality first, then did this design pass, to more closely match the Eversolo's own look and feel.",
+            "Boosts at a glance! A bar behind each band's gain shows how much it lifts, in that ear's colour.",
+            "No more pop-ups! You name a new config in EverEQ's own panel, and a green bar tells you when it's on your player.",
+            "Pick what you export! The new Export tab lists every config, all ticked, so you can save just the ones you want.",
+            "Choose your path! Put on player does it for you, or Guide me walks you through it. One ? explains EQ GAIN and clip-safe.",
+            "Lists scroll! Swipe, use the remote or a mouse wheel to see every config, with no more paging.",
+            "My other apps! Settings now lists my other free Eversolo apps, each with a code to scan."},
         {"1.0.2", "2026-12-15",
             "Put on player! EverEQ now makes the EQ config on your Eversolo for you. Keep the suggested name or type your own, and it checks every band after.",
             "Import and export EQ! Save each config as its own file and import it on any Eversolo. Have two? Copy straight from the other one on your network.",
