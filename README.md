@@ -92,7 +92,9 @@ Tap **Put on player**. EverEQ suggests a name (Audiogram 50%), or type your own,
 
 ![Put on player: makes a new EQ config on this player with these bands, Independent EQ on (L and R rows) and EQ gain −7.0 dB; the name box suggests Audiogram 50% 2, with Cancel and Create config](docs/screenshots/7-put-on-player.jpg)
 
-It lands straight on the check ([5](#5-check-it)), with a green bar to say it's on your player.
+It lands straight on the check ([5](#5-check-it)), with a green bar to say it's on your player. On the Eversolo's own EQ screen, it's all there: every band, Independent EQ and the EQ gain.
+
+![The Eversolo's own Parametric EQ screen showing the config EverEQ made: EQ gain −7.0 dB and the ten Peak bands, the 8 kHz band selected at +10.0 dB, Q 1.4](docs/screenshots/10-eversolo-eq.jpg)
 
 **Rather enter it yourself?** **Guide me** lists six short steps for the Eversolo's EQ screen. Step 1: scan the QR code, and the full band list opens on your phone, so it's right there while you type. **Leave every frequency as it is.**
 
