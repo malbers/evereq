@@ -138,6 +138,8 @@ public final class EqWrite {
         "enablePeqLeftFir", "enablePeqRightFir"};
     /** Never copied from the source: the new config keeps the player's own values for these. */
     static final String[] OWN_KEYS = {"id", "name", "createTime", "isDSP"};
+    /** A config's "type": 1 = made by the owner (deletable on the EQ screen); 0 = the player's built-in first one. */
+    static final int USER_CONFIG = 1;
 
     public static final class Copy {
         public final JSONObject config;
@@ -158,6 +160,10 @@ public final class EqWrite {
         for (String k : OWN_KEYS) {
             if (blank.has(k)) c.put(k, blank.get(k)); else c.remove(k);
         }
+        // 1.0.4: "type" says whose config it is: 0 = the player's built-in first config (it can be renamed, never
+        // deleted), 1 = one the owner made. A copy of the built-in one used to inherit 0, so the EQ screen wouldn't
+        // delete the copy (found on a Gen 1, 2026-12-16). A copy is always the owner's: the new config's own type.
+        c.put("type", blank.optInt("type", USER_CONFIG));
         c.put("isDSP", false);
         Copy out = new Copy(c);
         boolean fir = false;

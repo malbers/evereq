@@ -51,6 +51,19 @@ public class ImportTest {
         assertEquals("source untouched", 12, src.getInt("id"));
     }
 
+    /**
+     * 1.0.4: copying the player's built-in first config (id 1, type 0) made a copy the EQ screen couldn't delete
+     * (Gen 1, 2026-12-16). The copy is always the owner's: it takes the new config's type, or 1.
+     */
+    @Test public void copyOfTheBuiltInConfigIsTheOwnersAndDeletable() throws Exception {
+        JSONObject builtIn = config(1, "My Tune", 0, true).put("type", 0).put("createTime", 0);
+        JSONObject c = EqWrite.copy(blank(29, "My Tune 3").put("type", 1), builtIn).config;
+        assertEquals(1, c.getInt("type"));
+        assertEquals(29, c.getInt("id"));
+        assertEquals(1, EqWrite.copy(blank(30, "My Tune 4"), builtIn).config.getInt("type"));   // blank without a type
+        assertEquals("source untouched", 0, builtIn.getInt("type"));
+    }
+
     @Test public void copyTurnsFirOffAndSaysSo() throws Exception {
         EqWrite.Copy cp = EqWrite.copy(blank(20, "x"), config(4, "Room Correction PEQ", 0, true));
         for (String k : EqWrite.FIR_SWITCHES) assertFalse(k, cp.config.optBoolean(k, false));
