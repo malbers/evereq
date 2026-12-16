@@ -63,7 +63,7 @@ final class EqView extends View {
 
     enum Screen {
         CONFIGS("Configs"), AUDIOGRAM("Audiogram"), RESULT("Calculate"), GUIDE("Guide"), CHECK("Check"), SETTINGS("Settings"),
-        IMPORT("Import");
+        IMPORT("Import"), APPS("Apps");
         final String label;
         Screen(String label) { this.label = label; }
     }
@@ -292,7 +292,7 @@ final class EqView extends View {
     }
 
     void go(Screen to) {
-        if (to == Screen.SETTINGS && screen != Screen.SETTINGS) settingsFrom = screen;
+        if (to == Screen.SETTINGS && screen != Screen.SETTINGS && screen != Screen.APPS) settingsFrom = screen;
         if (to == Screen.CONFIGS && screen != Screen.CONFIGS) { loading = true; a.reloadConfigs(); }   // L2: always fresh
         if (to == Screen.CHECK) offs.put("report", 0f);
         if (barOn != null && to != barOn) barOn = null;
@@ -346,6 +346,7 @@ final class EqView extends View {
             case CHECK: drawCheck(); break;
             case SETTINGS: drawSettings(); break;
             case IMPORT: drawImport(); break;
+            case APPS: drawApps(); break;
         }
         if (toast != null && System.currentTimeMillis() < toastUntil) drawToast();
         if (dlgTitle != null) drawSheet();
@@ -381,6 +382,7 @@ final class EqView extends View {
             case GUIDE: return Screen.RESULT;
             case CHECK: return madeHere ? Screen.RESULT : Screen.GUIDE;   // L4
             case SETTINGS: return settingsFrom;
+            case APPS: return Screen.SETTINGS;
             default: return null;
         }
     }
@@ -435,9 +437,20 @@ final class EqView extends View {
     /** Footer: the caption bottom left (two lines at most), a secondary then the primary bottom right. */
     private void footer(String note, String sec, Ui.Icon secIcon, String secKey, Runnable secRun,
                         String pri, Ui.Icon priIcon, Runnable priRun) {
+        footerMany(note, sec == null ? new String[0] : new String[]{sec}, new Ui.Icon[]{secIcon}, new String[]{secKey},
+            new Runnable[]{secRun}, pri, priIcon, priRun);
+    }
+
+    /** Secondaries in reading order (the last one sits next to the primary). */
+    private void footerMany(String note, String[] secs, Ui.Icon[] secIcons, String[] secKeys, Runnable[] secRuns,
+                        String pri, Ui.Icon priIcon, Runnable priRun) {
         float x = xr();
         if (pri != null) { x -= u.buttonWidth(pri, priIcon); u.button(pri, priIcon, x, FOOT_Y, true, "primary", priRun); x -= 8; }
-        if (sec != null) { x -= u.buttonWidth(sec, secIcon); u.button(sec, secIcon, x, FOOT_Y, false, secKey, secRun); x -= 8; }
+        for (int i = secs.length - 1; i >= 0; i--) {
+            x -= u.buttonWidth(secs[i], secIcons[i]);
+            u.button(secs[i], secIcons[i], x, FOOT_Y, false, secKeys[i], secRuns[i]);
+            x -= 8;
+        }
         if (note == null || note.isEmpty()) return;
         float maxW = x - Ui.PAD - 16;
         List<String> lines = u.wrap(note, 12, u.s400, maxW);
@@ -595,15 +608,25 @@ final class EqView extends View {
         u.text("EQ gain", lx, ly, 12.5f, u.s400, Ui.MUTED, 60);
         lx += u.measure("EQ gain", 12.5f, u.s400) + 5;
         String g = Check.db(cf.eqGainLeft) + (cf.independent && Math.abs(cf.eqGainLeft - cf.eqGainRight) > 0.05 ? " / " + Check.db(cf.eqGainRight) : "");
-        u.text(g, lx, ly, 12.5f, u.m500, Ui.INK, 120);
+        u.text(g, lx, ly, 12.5f, u.m500, Ui.INK, Math.max(40, (x + w - 16 - segW - 12) - lx));
         lx += u.measure(g, 12.5f, u.m500) + 6;
         List<String> extra = new ArrayList<>();
         if (!on) extra.add("Parametric EQ off");
         if (cf.graphicOn) extra.add("Graphic EQ on");
         if (cf.firOn) extra.add("FIR on");
         if (cf.loudnessOn) extra.add("Loudness on");
-        if (!extra.isEmpty()) u.text("· " + String.join(", ", extra), lx, ly, 12.5f, u.s400, on ? Ui.MUTED : Ui.WARN, x + w - 16 - lx);
-        float cy = y + 12 + 22 + 18 + 12, ch = y + h - 12 - cy;
+        float cy = y + 12 + 22 + 18 + 12;
+        if (!extra.isEmpty()) {
+            // Q1 (device test 12/16): never under the Curve | Bands toggle: inline if it fits beside it, else its own line
+            String ex = "· " + String.join(", ", extra);
+            float room = (x + w - 16 - segW - 12) - lx;
+            if (u.measure(ex, 12.5f, u.s400) <= room) u.text(ex, lx, ly, 12.5f, u.s400, on ? Ui.MUTED : Ui.WARN, room);
+            else {
+                u.text(String.join(", ", extra), ix, ly + 17, 12.5f, u.s400, on ? Ui.MUTED : Ui.WARN, iw);
+                cy += 17;
+            }
+        }
+        float ch = y + h - 12 - cy;
         if (showBands) bandTable(cf, ix, cy, iw, ch);
         else {
             boolean dim = !on && !flat(cf);   // B3: bands set but Parametric EQ switched off: dimmed, and say so
@@ -619,16 +642,31 @@ final class EqView extends View {
         if (cf.independent) u.label("○ RIGHT  GAIN · Q", c2, y + 12, Ui.EAR_R);
         int n = Math.min(10, cf.left.length);
         float rh = Math.min(22, (h - 22) / Math.max(1, n));
+        float colW = (w - 100) / 2 - 10;
         for (int i = 0; i < n; i++) {
             float ry = y + 22 + (i + 1) * rh - 5;
             EqConfigs.PBand l = cf.left[i];
             u.text(Check.hz(l.fc), c0, ry, 13, u.m400, Ui.MUTED, 96);
+            gainBar(c1, ry, colW, l.gain, cf.independent ? Ui.EAR_L : Ui.ACCENT);
             u.text(cell(l), c1, ry, 13, u.m400, Math.abs(l.gain) < 0.05 ? Ui.MUTED : Ui.INK, (w - 100) / 2);
             if (cf.independent && i < cf.right.length) {
                 EqConfigs.PBand r = cf.right[i];
+                gainBar(c2, ry, colW, r.gain, Ui.EAR_R);
                 u.text(cell(r), c2, ry, 13, u.m400, Math.abs(r.gain) < 0.05 ? Ui.MUTED : Ui.INK, (w - 100) / 2);
             }
         }
+    }
+
+    /**
+     * Q2 (Michael, device test 12/16): a magnitude bar behind a gain, in that column's ear colour at low strength,
+     * to scale 0 to 15 dB (the player's PEQ limit). 0.0 gets no bar. Size, never red or orange by size: orange is the
+     * right ear and red is a failed check.
+     */
+    private void gainBar(float x, float baseline, float colW, double gain, int col) {
+        double g = Math.min(15, Math.abs(gain));
+        if (g < 0.05) return;
+        float len = (float) (colW * g / 15.0);
+        u.roundRect(x - 4, baseline - 12, Math.max(3, len + 4), 16, 2, (col & 0x00FFFFFF) | 0x3D000000);
     }
 
     private static String cell(EqConfigs.PBand b) {
@@ -836,8 +874,8 @@ final class EqView extends View {
             for (Audiogram.Note n : r.notes) ns.add(n.toString());
             foot += " Filled in: " + String.join(", ", ns) + ".";
         }
-        float gw = u.pillWidth("Guide me"), nw = tw - 32 - gw - 10;
-        float noteH = Math.max(30, u.paraHeight(foot, 12, u.s400, nw, 16));
+        float nw = tw - 32;
+        float noteH = u.paraHeight(foot, 12, u.s400, nw, 16);
         float rowsTop = y + 32, rowsBottom = y + h - 12 - noteH - 6;
         float rh = (rowsBottom - rowsTop) / 10f;
         for (int i = 0; i < 10; i++) {
@@ -845,13 +883,15 @@ final class EqView extends View {
             Audiogram.Band lb = r.left[i], rb = r.right[i];
             boolean flatRow = Math.abs(lb.gain) < 0.05 && Math.abs(rb.gain) < 0.05;
             u.text(Check.hz(lb.fc), c0, ry, 13, u.m400, Ui.MUTED, 80);
+            gainBar(c1, ry, 54, lb.gain, r.perEar ? Ui.EAR_L : Ui.ACCENT);   // Q2
             u.text(Guide.plain(lb.gain) + mark(r, r.perEar ? "L" : "", lb.fc), c1, ry, 13, u.m400, Math.abs(lb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
-            if (r.perEar) u.text(Guide.plain(rb.gain) + mark(r, "R", rb.fc), c2, ry, 13, u.m400, Math.abs(rb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
+            if (r.perEar) {
+                gainBar(c2, ry, 54, rb.gain, Ui.EAR_R);
+                u.text(Guide.plain(rb.gain) + mark(r, "R", rb.fc), c2, ry, 13, u.m400, Math.abs(rb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
+            }
             u.text(Check.q(lb.q), c3, ry, 13, u.m400, flatRow ? Ui.MUTED : Ui.INK, 40);
         }
-        float ny = y + h - 12 - noteH;
-        u.para(foot, c0, ny + (noteH - u.paraHeight(foot, 12, u.s400, nw, 16)) / 2, 12, u.s400, Ui.MUTED, nw, 16);
-        u.pill("Guide me", x + tw - 16 - gw, ny + (noteH - 30) / 2, "guide", () -> go(Screen.GUIDE));
+        u.para(foot, c0, y + h - 12 - noteH, 12, u.s400, Ui.MUTED, nw, 16);
 
         float rx = x + tw + 8, rw = xr() - rx;
         float gh = Math.min(130, h * 0.5f);
@@ -865,7 +905,7 @@ final class EqView extends View {
         u.middle("Clip-safe: never clips, plays quieter", rx + 16, sy, sh, 14, u.s400, Ui.MUTED, rw - 32 - 80);
         String cs = Check.db(r.clipSafe);
         u.middle(cs, rx + rw - 16 - u.measure(cs, 14, u.m500), sy, sh, 14, u.m500, Ui.INK, 90);
-        u.hit(rx, sy, rw, sh, "gain:safe", this::explainClipSafe);
+        u.hit(rx, sy, rw, sh, "gain:safe", this::explainStart);   // Q7: one explainer for both
 
         float cy = y + gh + 8, ch = CB - cy;
         u.card(rx, cy, rw, ch);
@@ -880,9 +920,11 @@ final class EqView extends View {
         u.text("Left", lx, cy + 24, 13, u.s400, Ui.MUTED, 60);
         lx -= 22; u.swatch(lx, cy + 20, 16, Ui.EAR_L, false);
         curves(rx + 16, cy + 34, rw - 32, ch - 34 - 8, r.left, r.perEar ? r.right : null, false, false);
-        // 1.0.2: Put on player is the primary; Guide me (above) stays for entering it by hand
-        footer("Your numbers stay on this player.", "Save a copy", Ui.Icon.DOWNLOAD, "save", a::saveResult,
-            "Put on player", null, a::putOnPlayer);
+        // Q6 (Michael, device test 12/16): Guide me sits LEFT of Put on player, the one screen with two secondaries,
+        // because putting it on yourself or entering it by hand is a choice of path
+        footerMany("Your numbers stay on this player.", new String[]{"Save a copy", "Guide me"},
+            new Ui.Icon[]{Ui.Icon.DOWNLOAD, null}, new String[]{"save", "guide"},
+            new Runnable[]{a::saveResult, () -> go(Screen.GUIDE)}, "Put on player", null, a::putOnPlayer);
     }
 
     /** 1.0.2 (Michael): make clear EQ GAIN can be raised, evenly on both rows, when it plays too quiet. */
@@ -903,22 +945,13 @@ final class EqView extends View {
             + "Go back down 1 dB.");
         l.add("• Keep it at 0 dB or below. Or simply turn up the player's volume: that never clips.");
         l.add("# Too loud, or HOT?");
-        l.add("• Take EQ GAIN down 1 dB" + rows + " and check again. Clip-safe (" + Check.db(r.clipSafe) + ") never clips.");
+        l.add("• Take EQ GAIN down 1 dB" + rows + " and check again.");
+        // Q7 (Michael, device test 12/16): clip-safe folded in here as a suggestion, not a screen of its own
+        l.add("• Still HOT? Use clip-safe (" + Check.db(r.clipSafe) + "): it takes off the EQ's biggest boost plus 1 dB, "
+            + "so even the loudest track can't clip. The catch: it plays quieter than START.");
+        l.add("• Anywhere between START and clip-safe is fine. Move EQ GAIN" + rows + " 1 dB at a time and do the HOT "
+            + "check after each step.");
         showNotes("EQ GAIN: start here, then adjust", l, null, null);
-    }
-
-    private void explainClipSafe() {
-        Audiogram.Result r = result;
-        String rows = r.perEar ? " on both rows" : "";
-        List<String> l = new ArrayList<>();
-        l.add("Clip-safe (" + Check.db(r.clipSafe) + ") takes off the EQ's biggest boost plus 1 dB, so even the loudest "
-            + "track can't clip.");
-        l.add("The catch: it plays quieter than START (" + Check.db(r.start) + ").");
-        l.add("# Anywhere in between is fine");
-        l.add("• Move EQ GAIN" + rows + " by the same amount, 1 dB at a time, until it's loud enough.");
-        l.add("• After each step, the HOT check: your most bass-heavy track, loud, EverSignal's Level page open.");
-        l.add("• Keep it at 0 dB or below.");
-        showNotes("Clip-safe: never clips", l, null, null);
     }
 
     private static String mark(Audiogram.Result r, String ear, double fc) {
@@ -1286,10 +1319,12 @@ final class EqView extends View {
     private void drawSettings() {
         head("Settings");
         headerRight("EverEQ " + version, xr());
-        float y = drawBar(CT), h = CB - y;
+        // Q4 (Michael, device test 12/16): no footer here, so both cards run to the bottom and the list gets a fifth
+        // row, My other apps; "Not affiliated with Eversolo." moves into About on the right
+        float y = drawBar(CT), h = FOOT_Y + Ui.CTRL_H - y;
         float x = Ui.PAD, w = Math.min(452, (xr() - x) * 0.62f), ax = x + w + 8, aw = xr() - ax;
         u.card(x, y, w, h);
-        float rh = h / 4f;
+        float rh = h / 5f;
         String st = checkStatus != null && System.currentTimeMillis() < checkStatusUntil ? checkStatus : null;
         String chk = st != null ? st : "Check now";
         float bw = u.buttonWidth(chk, null);
@@ -1310,15 +1345,85 @@ final class EqView extends View {
         settingRow(x, y + 3 * rh, w, rh, "Feedback", "A bug, an idea, or it works on your model? Scan a code to tell me.", 40);   // 1.0.2
         u.icon(Ui.Icon.CHEVRON_RIGHT, x + w - 16 - 20, y + 3 * rh + (rh - 20) / 2, 20, Ui.MUTED);
         u.hit(x, y + 3 * rh, w, rh, "feedback", () -> a.feedback(settingsFrom));
+        u.divider(x, y + 4 * rh, x + w);
+        settingRow(x, y + 4 * rh, w, rh, "My other apps", OtherApps.LABEL, 40);   // Q4
+        u.icon(Ui.Icon.CHEVRON_RIGHT, x + w - 16 - 20, y + 4 * rh + (rh - 20) / 2, 20, Ui.MUTED);
+        u.hit(x, y + 4 * rh, w, rh, "apps", () -> { appSel = OtherApps.FIRST; go(Screen.APPS); });
 
         u.card(ax, y, aw, h);
         u.label("ABOUT", ax + 16, y + 24, Ui.MUTED);
         float ty = u.para(DISCLAIMER, ax + 16, y + 34, 15, u.s400, Ui.INK, aw - 32, 21);
         u.para("Put on player only ever adds a new config. EverEQ never changes or deletes yours. Your audiogram stays "
             + "on this player.", ax + 16, ty + 8, 14, u.s400, Ui.MUTED, aw - 32, 20);
-        u.para("By Michael Albers · youtube.com/@malbers", ax + 16, y + h - 12 - u.paraHeight("By Michael Albers · youtube.com/@malbers",
-            13, u.s400, aw - 32, 18), 13, u.s400, Ui.MUTED, aw - 32, 18);
-        footer("Not affiliated with Eversolo.", null, null, null, null, null, null, null);
+        // Q3 (Michael 12/16: "instead of my full name for now use my handle"); Q4: not affiliated moves here
+        u.text("By @malbers", ax + 16, y + h - 12 - 18 - 5, 13, u.s400, Ui.MUTED, aw - 32);
+        u.text("Not affiliated with Eversolo.", ax + 16, y + h - 12 - 5, 13, u.s400, Ui.MUTED, aw - 32);
+    }
+
+    // ---------------------------------------------------------------- my other apps (Q5: EverSignal's My free apps)
+
+    private int appSel = OtherApps.FIRST;
+    private final android.graphics.drawable.Drawable[] appIcons = new android.graphics.drawable.Drawable[OtherApps.APPS.length];
+    private static final int[] APP_ICONS = {R.drawable.ic_app_eversignal, R.drawable.ic_app_addmycoverart, R.drawable.ic_app_fixmyrips};
+
+    /**
+     * Q5 (Michael, device test 12/16: "mirror the screen from eversignal"): EverSignal's My free apps in EverEQ's
+     * look. Left: the heading and one tile per app (its real icon, name over caption, a Free pill), the picked one
+     * outlined; right: the picked app's README as one big QR. One is always picked.
+     */
+    private void drawApps() {
+        head("My other apps");
+        float y = drawBar(CT), h = CB - y;
+        float qw = 232, x = Ui.PAD, w = xr() - qw - 8 - x;
+        u.card(x, y, w, h);
+        float tx = x + 16, tw = w - 32;
+        u.label("FREE APPS I MADE FOR THE EVERSOLO", tx, y + 24, Ui.MUTED);
+        float top = y + 36, th = (y + h - 8 - top) / OtherApps.APPS.length;
+        float pillW = u.measure("Free", 12, u.s600) + 18, capW = tw - 48 - 12 - 12 - pillW;
+        for (int i = 0; i < OtherApps.APPS.length; i++) {
+            OtherApps.App ap = OtherApps.APPS[i];
+            float ty = top + i * th;
+            boolean on = i == appSel;
+            if (on) u.box(tx - 8, ty + 2, tw + 16, th - 4, Ui.S2, Ui.ACCENT, 1.5f);
+            else if (i > 0 && i - 1 != appSel) u.divider(tx, ty, tx + tw);
+            appIcon(i, tx, ty + (th - 48) / 2, 48);
+            float nx = tx + 48 + 12;
+            List<String> cl = u.wrap(ap.caption, 12, u.s400, capW);
+            while (cl.size() > 3) cl.remove(cl.size() - 1);
+            float block = 20 + cl.size() * 16, by = ty + (th - block) / 2;
+            u.text(ap.name, nx, by + 15, 15, u.s600, Ui.INK, capW);
+            float ly = by + 20;
+            for (String l : cl) { ly += 16; u.text(l, nx, ly - 4, 12, u.s400, Ui.MUTED, capW + 4); }
+            float px = tx + tw - pillW;
+            u.box(px, ty + (th - 22) / 2, pillW, 22, Ui.OK_BG, Ui.OK_EDGE, 1);
+            u.centered("Free", px, ty + (th - 22) / 2, pillW, 22, 12, u.s600, Ui.OK);
+            final int idx = i;
+            u.hit(tx - 8, ty, tw + 16, th, "app:" + i, () -> { appSel = idx; invalidate(); });
+        }
+        float qx = xr() - qw;
+        u.card(qx, y, qw, h);
+        float qs = Math.min(qw - 32, h - 16 - 60);
+        u.qrBox(OtherApps.qrUrl(appSel), qx + (qw - qs) / 2, y + 12, qs);
+        float py = u.para(OtherApps.qrCaption(appSel), qx + 16, y + 12 + qs + 4, 12, u.s400, Ui.INK, qw - 32, 16);
+        u.para(OtherApps.HINT, qx + 16, py, 12, u.s400, Ui.MUTED, qw - 32, 16);
+        footer("All free, and made for the same Eversolo.", null, null, null, null, null, null, null);
+    }
+
+    /** The app's own launcher icon: its background colour, its 108-unit foreground showing the middle 72. */
+    private void appIcon(int i, float x, float y, float sz) {
+        u.roundRect(x, y, sz, sz, 10, OtherApps.APPS[i].iconBg);
+        if (appIcons[i] == null) {
+            try { appIcons[i] = getContext().getDrawable(APP_ICONS[i]); } catch (Exception e) { appIcons[i] = null; }
+        }
+        if (appIcons[i] == null) return;
+        float full = sz * 108f / 72f, off = (full - sz) / 2;
+        u.c.save();
+        android.graphics.Path clipPath = new android.graphics.Path();
+        clipPath.addRoundRect(new RectF(u.X(x), u.Y(y), u.X(x + sz), u.Y(y + sz)), 10 * u.s, 10 * u.s, android.graphics.Path.Direction.CW);
+        u.c.clipPath(clipPath);
+        appIcons[i].setBounds(Math.round(u.X(x - off)), Math.round(u.Y(y - off)), Math.round(u.X(x - off + full)), Math.round(u.Y(y - off + full)));
+        appIcons[i].draw(u.c);
+        u.c.restore();
     }
 
     private void settingRow(float x, float y, float w, float h, String title, String desc, float rightW) {

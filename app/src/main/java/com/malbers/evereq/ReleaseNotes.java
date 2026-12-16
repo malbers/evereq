@@ -25,6 +25,8 @@ public final class ReleaseNotes {
             "A whole new look! EverEQ has its own design: calm dark colours, clear numbers, and one main button for the next step on every screen.",
             "No more pop-ups! You name a new config in EverEQ's own panel, and a green bar tells you when it's on your player.",
             "Pick what you export! The new Export tab lists every config, all ticked, so you can save just the ones you want.",
+            "Boosts at a glance! A bar behind each band's gain shows how much it lifts, in that ear's colour.",
+            "My other apps! Settings now lists my other free Eversolo apps, each with a code to scan.",
             "Lists scroll! Swipe, use the remote or a mouse wheel to see every config, with no more paging."},
         {"1.0.2", "2026-12-15",
             "Put on player! EverEQ now makes the EQ config on your Eversolo for you. Keep the suggested name or type your own, and it checks every band after.",
