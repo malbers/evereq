@@ -1,6 +1,6 @@
 | Your hearing test in… | …your EQ out |
 |---|---|
-| ![EverEQ audiogram entry: left and right ear, nine points from 250 Hz to 8 kHz, drawn as an audiogram chart (a made-up audiogram)](docs/screenshots/2-audiogram.jpg) | ![EverEQ result: ten bands per ear, START and clip-safe EQ GAIN, and the shape of the curve (from the same made-up audiogram)](docs/screenshots/3-result.jpg) |
+| ![EverEQ audiogram entry: left and right ear, nine points from 250 Hz to 8 kHz, drawn as an audiogram chart (a made-up audiogram)](docs/screenshots/2-audiogram.jpg) | ![EverEQ result: ten bands per ear with a bar behind each boost, START and clip-safe EQ gain, the shape of the curve, and Save a copy, Guide me and Put on player (from the same made-up audiogram)](docs/screenshots/3-result.jpg) |
 
 *The audiogram in these pictures is made up.*
 
@@ -65,7 +65,7 @@ Every EQ config on your player, with its curve (left and right), its EQ GAIN and
 
 | The curve | Every band |
 |---|---|
-| ![EverEQ config list with Audiogram 50% selected: left and right curves, EQ GAIN −6.0 dB; other configs labelled FIR, PEQ off or their EQ GAIN](docs/screenshots/1-configs-curve.jpg) | ![The same config as a band table: frequency, gain and Q for the left and right rows](docs/screenshots/1-configs-bands.jpg) |
+| ![EverEQ config list with Audiogram 50% selected: left and right curves, EQ gain −7.0 dB; other configs labelled FIR, PEQ off or their EQ gain](docs/screenshots/1-configs-curve.jpg) | ![The same config as a band table: gain and Q for the left and right rows, with a bar behind each boost](docs/screenshots/1-configs-bands.jpg) |
 
 ### 2. Enter your audiogram
 
@@ -90,9 +90,9 @@ Then the **HOT check**: play your most bass-heavy track loud. If [EverSignal](ht
 
 Tap **Put on player**. EverEQ suggests a name (Audiogram 50%), or type your own, and it creates a **new** config on your Eversolo with every band, Independent EQ and EQ GAIN set. Then it checks it, band by band. Your other configs are never changed.
 
-| Name it… | …done |
-|---|---|
-| ![Put on player: EverEQ makes a NEW EQ config with these bands, Independent EQ on and EQ GAIN −6.0 dB; the name box suggests Audiogram 50% 2](docs/screenshots/7-put-on-player.jpg) | ![Done! Audiogram 50% 2 is on this player. Checked: everything matches. Next: Configure output EQ, your output, pick Audiogram 50% 2](docs/screenshots/7-put-on-player-done.jpg) |
+![Put on player: makes a new EQ config on this player with these bands, Independent EQ on (L and R rows) and EQ gain −7.0 dB; the name box suggests Audiogram 50% 2, with Cancel and Create config](docs/screenshots/7-put-on-player.jpg)
+
+It lands straight on the check ([5](#5-check-it)), with a green bar to say it's on your player.
 
 **Rather enter it yourself?** **Guide me** lists six short steps for the Eversolo's EQ screen. Step 1: scan the QR code, and the full band list opens on your phone, so it's right there while you type. **Leave every frequency as it is.**
 
@@ -104,7 +104,7 @@ Leave EverEQ and come back: it opens on the same step.
 
 EverEQ reads your configs again, finds the one you made, and compares every band on both rows, the EQ GAIN and the switches. A band left out, a Q that doesn't match, a row that's switched off: it tells you which, in plain words.
 
-![EverEQ check: Everything matches. Config found, Parametric EQ on both rows, EQ GAIN −6.0 dB on both rows, L and R rows 10 of 10, with Open EverSignal, Check again and Done](docs/screenshots/5-check.jpg)
+![EverEQ check: a green bar says Audiogram 50% 2 is on this player. Everything matches: config found, Parametric EQ on both rows, EQ gain −7.0 dB on both rows, L and R rows 10 of 10. Two last steps: pick it for your output, and the HOT check](docs/screenshots/5-check.jpg)
 
 One thing it can't see is which output uses the config. On **Configure output EQ**, make sure your output is on with your new config picked.
 
@@ -118,13 +118,13 @@ The Eversolo's own backup doesn't include EQ. EverEQ does, one config at a time.
 
 Only the config you pick is copied, always as a **new** config: EverEQ suggests the original name (with a 2 if it's taken), then reads the copy back and compares it to the original. Nothing on the other player changes. A FIR filter's file isn't part of an export, so FIR is turned off in a copy and EverEQ says so.
 
-| From a file | From another Eversolo |
+| Import | Export |
 |---|---|
-| ![Import an EQ config: From a file (Files in Download, 8), From another Eversolo, Save a copy; My Tune picked; the button reads Import My Tune](docs/screenshots/8-import-selected.jpg) | ![Import from another Eversolo: DMP-A6 at 192.168.1.236 picked, its configs listed; the button reads Pick a config](docs/screenshots/8-import-network.jpg) |
+| ![Import / export, Import tab: from Files in Download (8 configs) or another Eversolo (DMP-A6, 192.168.1.236); My Tune picked; Import this config](docs/screenshots/8-import-selected.jpg) | ![Export tab: to Files in Download, one .json file per config; every config on this player ticked, Select none; Export 9 configs](docs/screenshots/8-export.jpg) |
 
 | Name it… | …done |
 |---|---|
-| ![Import My Tune: copies My Tune from the file My Tune 2026-12-15.json into a NEW EQ config; the name box suggests My Tune 2](docs/screenshots/8-import-name.jpg) | ![Done! Beta5 2 is on this player. Everything matches the original: the bands on both rows, EQ GAIN and the switches](docs/screenshots/8-import-done.jpg) |
+| ![Import a config: copies My Tune from the file My Tune 2026-12-15.json into a new EQ config on this player; the name box suggests My Tune 2, with Cancel and Import](docs/screenshots/8-import-name.jpg) | ![Back on the config list: a green bar says My Tune 3 is on this player, everything matches the original, next: pick it under Configure output EQ, with Details; My Tune 3 selected, Parametric EQ off (FIR is turned off in a copy)](docs/screenshots/8-import-done.jpg) |
 
 ## How it works out your EQ
 
@@ -211,7 +211,7 @@ An APK with a different signer did not come from here.
 
 EverEQ checks for a new version once a day when you open it. When there is one, a pill shows at the top right: tap it to see what's new, then **Download**, then **Install**. **Settings › Updates › Check now** does the same on demand. Turn on **Beta updates** in Settings to get test builds before they're released.
 
-![EverEQ Settings: Check for updates, Beta updates, Release notes, Send feedback, and About](docs/screenshots/6-settings.jpg)
+![EverEQ Settings: Updates (Check now), Beta updates, Release notes, Feedback and My other apps; About on the right](docs/screenshots/6-settings.jpg)
 
 ## What's new
 
@@ -255,3 +255,7 @@ Apache-2.0. See `LICENSE`, `NOTICE` and `THIRD_PARTY.md`. EverEQ is an independe
 - **[EverSignal](https://github.com/malbers/eversignal):** see every bit of your music, from the file to your DAC, and whether it's bit-perfect. Its Level page is the HOT check for EverEQ.
 - **[AddMyCoverArt](https://github.com/malbers/addmycoverart):** find the back cover, booklet and disc art for your albums, right on the Eversolo.
 - **[FixMyRips](https://github.com/malbers/fixmyrips):** fix the tags and track numbers on CDs you ripped on the Eversolo.
+
+On the player: **Settings › My other apps**, with a code to scan for each.
+
+![My other apps: EverSignal, AddMyCoverArt and FixMyRips, each with its icon, a short description and Free; EverSignal picked, with a QR code to open it on your phone](docs/screenshots/9-other-apps.jpg)
