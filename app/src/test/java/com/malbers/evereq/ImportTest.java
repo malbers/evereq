@@ -102,6 +102,18 @@ public class ImportTest {
         assertTrue(ImportSources.items("{\"status\":200}").isEmpty());
     }
 
+    /** 1.0.3 Export tab: only the ticked configs, in the player's order; ids that aren't there are ignored. */
+    @Test public void exportTakesOnlyThePickedConfigs() throws Exception {
+        JSONObject a = config(1, "One", 1, false), b = config(2, "Two", 2, false), c = config(3, "Three", 3, false);
+        String list = new JSONObject().put("dspConfig", new JSONArray().put(a).put(b).put(c)).toString();
+        List<ImportSources.Item> all = ImportSources.items(list);
+        List<ImportSources.Item> p = ImportSources.picked(all, new java.util.HashSet<>(java.util.Arrays.asList(3, 1, 99)));
+        assertEquals(2, p.size());
+        assertEquals("One", p.get(0).parsed.name);
+        assertEquals("Three", p.get(1).parsed.name);
+        assertTrue(ImportSources.picked(all, new java.util.HashSet<>()).isEmpty());
+    }
+
     @Test public void neighboursSkipSelfAndNeedIpv4() {
         List<String> n = ImportSources.neighbours("192.168.1.208");
         assertEquals(253, n.size());

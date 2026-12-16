@@ -21,6 +21,11 @@ public final class ReleaseNotes {
      * (hifi/files/evereq/release-notes-long-github.md in Michael's repo).
      */
     static final String[][] NOTES = {
+        {"1.0.3", "2026-12-16",
+            "A whole new look! EverEQ has its own design: calm dark colours, clear numbers, and one main button for the next step on every screen.",
+            "No more pop-ups! You name a new config in EverEQ's own panel, and a green bar tells you when it's on your player.",
+            "Pick what you export! The new Export tab lists every config, all ticked, so you can save just the ones you want.",
+            "Lists scroll! Swipe, use the remote or a mouse wheel to see every config, with no more paging."},
         {"1.0.2", "2026-12-15",
             "Put on player! EverEQ now makes the EQ config on your Eversolo for you. Keep the suggested name or type your own, and it checks every band after.",
             "Import and export EQ! Save each config as its own file and import it on any Eversolo. Have two? Copy straight from the other one on your network.",

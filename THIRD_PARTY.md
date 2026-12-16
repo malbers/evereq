@@ -2,11 +2,12 @@
 
 | Component | Licence | Where |
 |---|---|---|
-| Hanken Grotesk (variable font) | SIL Open Font License 1.1 | `app/src/main/assets/fonts/HankenGrotesk.ttf`, licence text `OFL-HankenGrotesk.txt` |
+| Albert Sans (Regular, Medium, SemiBold) | SIL Open Font License 1.1 | `app/src/main/assets/fonts/AlbertSans-*.ttf`, licence text `OFL-AlbertSans.txt` (converted from the WOFF2 files to TTF, glyphs unchanged) |
+| Hanken Grotesk (variable font) | SIL Open Font License 1.1 | `app/src/main/assets/fonts/HankenGrotesk.ttf`, licence text `OFL-HankenGrotesk.txt` (no longer used since 1.0.3) |
 | IBM Plex Mono (Regular, Medium) | SIL Open Font License 1.1 | `app/src/main/assets/fonts/IBMPlexMono-*.ttf`, licence text `OFL-IBMPlexMono.txt` |
 | ZXing core 3.5.3 (com.google.zxing:core) | Apache License 2.0 | Gradle dependency, used only to draw the guided-entry QR code. https://github.com/zxing/zxing |
 
-The fonts come from the Google Fonts repository (github.com/google/fonts) and are bundled unmodified.
+Hanken Grotesk and IBM Plex Mono come from the Google Fonts repository (github.com/google/fonts) and are bundled unmodified. Albert Sans is the same OFL family, bundled as TTF.
 
 Test audiograms in the unit tests are made up. No real hearing data is in this repository.
 
