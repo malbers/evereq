@@ -8,6 +8,9 @@
 
 **Your hearing test, turned into an EQ for your Eversolo.** A free Android app that runs right on your Eversolo streamer. Tap in your audiogram on the player's screen (or from your phone or PC, by casting or PC control), and EverEQ works out a Parametric EQ for it, **puts it on your player for you** (or walks you through entering it by hand), then reads it back and tells you if every band landed.
 
+> "I woke up to the best Christmas EVER today. EverEQ. I'm 66 and like you say, just when I can afford stuff my hearing goes. ... I have played around with the PEQ FIR for almost a year now, asking ChatGPT to assist with settings. I just could not get it to sound better. I took my Audiogram this morning, installed the APK. Absolute bliss. The music sounds like I remember it."<br>
+> **Nils H.**
+
 > [!IMPORTANT]
 > **Not a hearing aid or medical advice. Start at a low volume.** EverEQ gives you a careful starting point, made from the standard "half-gain" rule. Adjust by ear.
 
@@ -54,11 +57,6 @@ So I built a free app for two things:
 
 - **For anyone with a hearing test:** it does the maths, puts the EQ on your player, then checks every band. **The point is simple: hear the detail that's already in your music, at a normal volume, without turning everything up.**
 - **For anyone who wants to keep their EQ settings:** I run two Eversolos, and I wanted a simple way to export and import EQ configs, on the same player and across players. The Eversolo's own backup doesn't include EQ, so EverEQ does it: one file per config, or straight from one player to the other over your network.
-
-### From owners
-
-> "I woke up to the best Christmas EVER today. EverEQ. I'm 66 and like you say, just when I can afford stuff my hearing goes. ... I have played around with the PEQ FIR for almost a year now, asking ChatGPT to assist with settings. I just could not get it to sound better. I took my Audiogram this morning, installed the APK. Absolute bliss. The music sounds like I remember it."<br>
-> **Nils H.**
 
 ## What you get
 
