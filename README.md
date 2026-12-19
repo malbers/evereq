@@ -1,3 +1,5 @@
+> **Coming soon:** headphone EQ lookup. Pick your headphones and load a matching AutoEq profile onto your Eversolo.
+
 | Your hearing test in… | …your EQ out |
 |---|---|
 | ![EverEQ audiogram entry: left and right ear, nine points from 250 Hz to 8 kHz, drawn as an audiogram chart (a made-up audiogram)](docs/screenshots/2-audiogram.jpg) | ![EverEQ result: ten bands per ear with a bar behind each boost, START and clip-safe EQ gain, the shape of the curve, and Save a copy, Guide me and Put on player (from the same made-up audiogram)](docs/screenshots/3-result.jpg) |
