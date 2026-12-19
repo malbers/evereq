@@ -1,4 +1,4 @@
-> **Coming soon:** headphone EQ lookup. Pick your headphones and convert and load a matching AutoEq profile onto your Eversolo.
+> **Coming soon:** headphone EQ lookup. Pick your headphones, and EverEQ converts and loads a matching AutoEq profile onto your Eversolo.
 
 | Your hearing test in… | …your EQ out |
 |---|---|
