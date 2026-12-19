@@ -81,12 +81,22 @@ public class MainActivity extends Activity implements EqView.Actions {
         e.setBackgroundColor(0x00000000);
         e.setGravity(android.view.Gravity.CENTER_VERTICAL);
         e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        e.setOnEditorActionListener((v, id, ev) -> { view.sheetConfirm(); return true; });
+        e.setHintTextColor(Ui.MUTED);
+        // 1.0.4: the same box is the headphone search while the Import screen shows it; Done then just puts the keyboard away
+        e.setOnEditorActionListener((v, id, ev) -> { if (view.searchOn && !view.dialogOpen()) view.searchDone(); else view.sheetConfirm(); return true; });
         e.setOnKeyListener((v, code, ev) -> {
             if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (view.searchOn && !view.dialogOpen()) return false;
             if (code == KeyEvent.KEYCODE_DPAD_DOWN) { view.focusSheetButtons(); return true; }   // on to Cancel / the action
             if (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) { view.sheetConfirm(); return true; }
             return false;
+        });
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (view.searchOn && !view.dialogOpen()) view.searchTyped(s.toString());
+            }
         });
         e.setVisibility(View.GONE);
         box.addView(e, new FrameLayout.LayoutParams(1, 1));
@@ -461,6 +471,75 @@ public class MainActivity extends Activity implements EqView.Actions {
         });
     }
 
+    // ================================================================ 1.0.4 headphone lookup (AutoEq)
+
+    private static final long INDEX_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
+
+    /**
+     * The AutoEq index: this player's saved copy when it is under a week old (no network), else one download, saved
+     * for next time. If the download fails, an older saved copy is better than nothing.
+     */
+    @Override public void readAutoEqIndex() {
+        background("autoeq-index", () -> {
+            File f = new File(getCacheDir(), "autoeq-index.md");
+            List<AutoEq.Entry> list = null;
+            String err = null;
+            try {
+                String text = null;
+                if (f.isFile() && System.currentTimeMillis() - f.lastModified() < INDEX_MAX_AGE_MS) text = ImportSources.read(f);
+                if (text == null || AutoEq.parseIndex(text).isEmpty()) {
+                    try {
+                        text = EqApi.fetch(AutoEq.INDEX_URL, 10000, 30000);
+                        if (!AutoEq.parseIndex(text).isEmpty())
+                            java.nio.file.Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
+                    } catch (Exception net) {
+                        String old = f.isFile() ? ImportSources.read(f) : null;
+                        if (old == null) throw net;
+                        text = old;
+                    }
+                }
+                list = AutoEq.parseIndex(text);
+                if (list.isEmpty()) err = "AutoEq's headphone list wasn't in the form EverEQ expects. Try again later.";
+            } catch (Exception e) {
+                err = "Couldn't get the headphone list (" + e.getClass().getSimpleName() + "). Is this player online?";
+            }
+            final List<AutoEq.Entry> l = list == null || list.isEmpty() ? null : list;
+            final String er = err;
+            ui.post(() -> view.setAutoEqIndex(l, er));
+        });
+    }
+
+    /** Every profile of one headphone: one small text file each. A profile the player can't hold is left out, and said so. */
+    @Override public void readAutoEqProfiles(String name, List<AutoEq.Entry> entries) {
+        background("autoeq-profiles", () -> {
+            List<ImportSources.Item> out = new ArrayList<>();
+            int skipped = 0, unreachable = 0;
+            String why = null;
+            for (AutoEq.Entry e : entries) {
+                try {
+                    ImportSources.Item it = AutoEq.item(EqApi.fetch(e.url(), 8000, 15000), AutoEq.configName(e));
+                    out.add(it);
+                } catch (IllegalArgumentException bad) {
+                    skipped++;
+                    if (why == null) why = bad.getMessage();
+                } catch (Exception net) {
+                    unreachable++;
+                }
+            }
+            String err = null;
+            if (out.isEmpty() && unreachable > 0) err = "Couldn't reach AutoEq (is this player online?). Try again.";
+            String note = skipped > 0 ? (skipped == 1 ? "1 profile left out: " : skipped + " profiles left out: ") + (why == null ? "the player can't hold it." : why)
+                : unreachable > 0 ? unreachable + (unreachable == 1 ? " profile" : " profiles") + " couldn't be read." : null;
+            final String er = err, nt = note;
+            final List<ImportSources.Item> items = out;
+            ui.post(() -> {
+                if (!name.equals(view.aeName)) return;   // the owner went back and picked another headphone meanwhile
+                view.itemsNote = items.isEmpty() ? null : nt;
+                view.setItems(EqView.AUTOEQ, items, er);
+            });
+        });
+    }
+
     @Override public void importItem(ImportSources.Item item, String from) {
         background("names", () -> {
             List<String> names = new ArrayList<>();
@@ -501,7 +580,7 @@ public class MainActivity extends Activity implements EqView.Actions {
                 JSONObject blank = w.add(name);
                 added = true;
                 id = blank.getInt("id");
-                cp = EqWrite.copy(blank, item.raw);
+                cp = item.overlay ? EqWrite.overlay(blank, item.raw) : EqWrite.copy(blank, item.raw);
                 w.save(cp.config);
                 JSONObject back = null;
                 for (ImportSources.Item it : ImportSources.items(api.get(EqApi.CONFIG_LIST)))

@@ -44,6 +44,10 @@ final class EqView extends View {
         void readSource(ImportSources.Source s);
         /** Copy one config into a NEW config on this player (asks for a name first). */
         void importItem(ImportSources.Item item, String from);
+        /** 1.0.4 headphone lookup: the AutoEq index (from this player's cache, else one download). */
+        void readAutoEqIndex();
+        /** 1.0.4 headphone lookup: every AutoEq profile of one headphone, one small file each. */
+        void readAutoEqProfiles(String name, List<AutoEq.Entry> entries);
         void runCheck();
         void openEverSignal();
         void inputChanged();
@@ -105,6 +109,17 @@ final class EqView extends View {
     List<ImportSources.Item> items;
     boolean itemsLoading;
     String itemsError;
+    /** 1.0.4 headphone lookup (AutoEq): the index, what was typed, the matches, and the headphone picked (null = still searching). */
+    static final String AUTOEQ_LABEL = "Headphone database (AutoEq)";
+    static final ImportSources.Source AUTOEQ = new ImportSources.Source(AUTOEQ_LABEL, null, null);
+    List<AutoEq.Entry> aeIndex;
+    boolean aeLoading;
+    String aeError, aeName, itemsNote;
+    private String aeQuery = "";
+    private List<String> aeMatches = new ArrayList<>();
+    /** The real EditText is serving as the search box (drawn over the card); onDraw hides it when no search is on screen. */
+    boolean searchOn;
+    private boolean searchWanted;
     private int itemSel = -1;
     private boolean exportTab;
     /** 1.0.3: the configs left out of an export (all are in by default). */
@@ -338,6 +353,7 @@ final class EqView extends View {
     @Override protected void onDraw(Canvas c) {
         u.begin(c, getWidth(), getHeight());
         areas.clear();
+        searchWanted = false;
         switch (screen) {
             case CONFIGS: drawConfigs(); break;
             case AUDIOGRAM: drawAudiogram(); break;
@@ -348,6 +364,7 @@ final class EqView extends View {
             case IMPORT: drawImport(); break;
             case APPS: drawApps(); break;
         }
+        if (searchOn && !searchWanted) hideSearchInput();   // 1.0.4: the search box left the screen: the keyboard goes too
         if (toast != null && System.currentTimeMillis() < toastUntil) drawToast();
         if (dlgTitle != null) drawSheet();
         if (keyMode) {
@@ -1133,9 +1150,77 @@ final class EqView extends View {
     }
 
     void pickSource(ImportSources.Source s) {
-        src = s; items = null; itemsError = null; itemsLoading = true; itemSel = -1;
+        src = s; items = null; itemsError = null; itemsLoading = true; itemSel = -1; itemsNote = null;
         invalidate();
         a.readSource(s);
+    }
+
+    // ---- 1.0.4 headphone lookup (AutoEq)
+
+    /** The "Headphone database" source row: search first, profiles after a headphone is picked. */
+    void pickAutoEq() {
+        src = AUTOEQ; items = null; itemsError = null; itemsLoading = false; itemSel = -1; itemsNote = null; aeName = null;
+        if (aeIndex == null && !aeLoading) { aeLoading = true; aeError = null; a.readAutoEqIndex(); }
+        invalidate();
+    }
+
+    /** The index arrived (or didn't). */
+    void setAutoEqIndex(List<AutoEq.Entry> list, String error) {
+        aeLoading = false; aeIndex = list; aeError = error;
+        aeMatches = AutoEq.search(list, aeQuery, 30);
+        invalidate();
+    }
+
+    /** What is typed in the search box: the matches follow every keystroke. */
+    void searchTyped(String text) {
+        String t = text == null ? "" : text;
+        if (t.equals(aeQuery)) return;
+        aeQuery = t;
+        aeMatches = AutoEq.search(aeIndex, t, 30);
+        offs.put("ae", 0f);
+        invalidate();
+    }
+
+    /** A headphone was tapped: read all its profiles (the keyboard goes away with the search box). */
+    private void pickHeadphone(String name) {
+        aeName = name; items = null; itemsError = null; itemsLoading = true; itemSel = -1; itemsNote = null;
+        offs.put("items", 0f);
+        invalidate();
+        a.readAutoEqProfiles(name, AutoEq.profiles(aeIndex, name));
+    }
+
+    private void backToSearch() {
+        aeName = null; items = null; itemsError = null; itemsLoading = false; itemSel = -1; itemsNote = null;
+        invalidate();
+    }
+
+    /** Lays the real EditText over the search box and shows it. */
+    private void showSearchInput(float x, float y, float w, float h) {
+        if (input == null) return;
+        searchOn = true;
+        placeInput(x, y, w, h);
+        if (input.getVisibility() != View.VISIBLE) {
+            input.setSelectAllOnFocus(false);
+            input.setHint("Brand and model, e.g. focal clear");
+            input.setText(aeQuery);
+            input.setSelection(aeQuery.length());
+            input.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** Takes the EditText back from the search box (the keyboard goes with it). */
+    private void hideSearchInput() {
+        searchOn = false;
+        if (input != null) input.setSelectAllOnFocus(true);
+        hideInput();
+    }
+
+    /** The keyboard's Done key while searching: just put the keyboard away. */
+    void searchDone() {
+        if (input == null) return;
+        android.view.inputmethod.InputMethodManager im =
+            (android.view.inputmethod.InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(input.getWindowToken(), 0);
     }
 
     /** "DMP-A6 · 192.168.1.236" → {"DMP-A6", "192.168.1.236"}. */
@@ -1184,6 +1269,9 @@ final class EqView extends View {
             : fileItems.size() + (fileItems.size() == 1 ? " config" : " configs");
         sourceRow(x, py, w, Ui.Icon.FILE, ImportSources.FILES_LABEL, fsub, src == FILES, "files", a::readFiles);
         py += 56;
+        sourceRow(x, py, w, Ui.Icon.DOWNLOAD, "Headphone database", aeLoading ? "Loading the list…" : "AutoEq · needs internet",
+            src == AUTOEQ, "autoeq", this::pickAutoEq);
+        py += 56;
         float pillY = CB - 30;
         if (searching) {
             u.middle("Looking on your network…", x + 4, py, 48, 14, u.s400, Ui.MUTED, w);
@@ -1205,24 +1293,31 @@ final class EqView extends View {
         u.card(rx, y, rw, h);
         if (src == null) {
             u.label("PICK A SOURCE", rx + 16, y + 24, Ui.MUTED);
-            u.rich("An EverEQ export file in Download, or another Eversolo on your network. EverEQ reads its EQ configs, "
-                + "you pick one, and it becomes a **new** config on this player. Nothing else changes.",
+            u.rich("An EverEQ export file in Download, another Eversolo on your network, or a **headphone** from the AutoEq "
+                + "database. You pick one, and it becomes a **new** config on this player. Nothing else changes.",
                 rx + 16, y + 34, 14, Ui.MUTED, rw - 32, 20, true);
+        } else if (src == AUTOEQ && aeName == null) {
+            drawAutoEqSearch(rx, y, rw, h);
         } else {
-            String head = src == FILES ? "FILES IN DOWNLOAD" : playerLines(src)[0].toUpperCase(Locale.US);
+            boolean ae = src == AUTOEQ;
+            String head = ae ? aeName.toUpperCase(Locale.US) : src == FILES ? "FILES IN DOWNLOAD" : playerLines(src)[0].toUpperCase(Locale.US);
+            if (ae && head.length() > 24) head = head.substring(0, 23) + "…";   // the "Other headphones" pill sits to its right
             u.label(head, rx + 16, y + 24, Ui.MUTED);
-            if (itemsLoading) u.text("Reading its EQ configs…", rx + 16, y + 52, 14, u.s500, Ui.MUTED, rw - 32);
+            if (ae) u.pill("‹ Other headphones", rx + rw - 16 - u.pillWidth("‹ Other headphones"), y + 8, "aeback", this::backToSearch);
+            if (itemsLoading) u.text(ae ? "Fetching the profiles…" : "Reading its EQ configs…", rx + 16, y + 52, 14, u.s500, Ui.MUTED, rw - 32);
             else if (itemsError != null) u.para(itemsError, rx + 16, y + 34, 14, u.s400, Ui.INK, rw - 32, 20);
-            else if (items != null && items.isEmpty()) u.para(src == FILES
+            else if (items != null && items.isEmpty()) u.para(ae ? "No profile for this headphone fits the player."
+                    : src == FILES
                     ? "No EverEQ exports in Download. Export on the other player, then put the file in Download › EverEQ here."
                     : "No EQ configs there.", rx + 16, y + 34, 14, u.s400, Ui.MUTED, rw - 32, 20);
             else if (items != null) {
                 int n = items.size();
-                float top = y + 58, bottom = y + h - 8, lh = bottom - top, step = 38;
+                float top = y + 58 + (itemsNote != null ? 18 : 0), bottom = y + h - 8, lh = bottom - top, step = 38;
                 boolean more = n * step - 2 > lh;
                 String count = n + (n == 1 ? " config" : " configs") + (more ? " · scroll for more" : "");
-                u.textRight(count, rx + rw - 16, y + 24, 12, u.m400, Ui.MUTED);
-                u.text("Pick one config to copy to this player.", rx + 16, y + 46, 14, u.s400, Ui.MUTED, rw - 32);
+                if (!ae) u.textRight(count, rx + rw - 16, y + 24, 12, u.m400, Ui.MUTED);
+                u.text(ae ? "Pick one profile to add to this player." : "Pick one config to copy to this player.", rx + 16, y + 46, 14, u.s400, Ui.MUTED, rw - 32);
+                if (itemsNote != null) u.text(itemsNote, rx + 16, y + 64, 12, u.s400, Ui.MUTED, rw - 32);
                 keepVisible("items", step, 36, lh);
                 float o = scrollArea("items", rx, top, rw, lh, n * step - 2);
                 clip(rx, top, rw, lh);
@@ -1247,8 +1342,50 @@ final class EqView extends View {
         boolean can = items != null && itemSel >= 0 && itemSel < items.size() && !itemsLoading;
         String from = can && src == FILES && items.get(itemSel).file != null ? "`" + items.get(itemSel).file + "`"
             : src != null ? src.label : "";
-        footer("Only the config you pick is copied, as a new config. Nothing on the other player changes.",   // C4
-            null, null, null, null, "Import this config", null, can ? () -> a.importItem(items.get(itemSel), from) : null);
+        boolean ae = src == AUTOEQ;
+        footer(ae ? "Profiles from the AutoEq project. Only the one you pick is added, as a new config."
+                : "Only the config you pick is copied, as a new config. Nothing on the other player changes.",   // C4
+            null, null, null, null, ae ? "Import this profile" : "Import this config", null,
+            can ? () -> a.importItem(items.get(itemSel), from) : null);
+    }
+
+    /** 1.0.4 headphone lookup: the search box (the real EditText laid over it) and the matches under it. */
+    private void drawAutoEqSearch(float rx, float y, float rw, float h) {
+        u.label("HEADPHONE DATABASE (AUTOEQ)", rx + 16, y + 24, Ui.MUTED);
+        if (aeLoading) { u.text("Loading the headphone list…", rx + 16, y + 52, 14, u.s500, Ui.MUTED, rw - 32); return; }
+        if (aeError != null) {
+            float ty = u.para(aeError, rx + 16, y + 34, 14, u.s400, Ui.INK, rw - 32, 20);
+            u.pill("Try again", rx + 16, ty + 8, "aeretry", () -> { aeLoading = true; aeError = null; a.readAutoEqIndex(); });
+            return;
+        }
+        float bx = rx + 16, by = y + 36, bw = rw - 32;
+        u.box(bx, by, bw, 40, Ui.BG, Ui.ACCENT, 2);
+        searchWanted = dlgTitle == null;
+        if (searchWanted) showSearchInput(bx, by, bw, 40);
+        float top = by + 40 + 8, bottom = y + h - 8, lh = bottom - top, step = 38;
+        String typed = aeQuery.trim();
+        if (typed.isEmpty()) {
+            u.para("Type a brand and a model. Over-ear headphones only.", bx, top + 6, 14, u.s400, Ui.MUTED, bw, 20);
+            return;
+        }
+        if (aeMatches.isEmpty()) {
+            u.para("No over-ear headphone matches that.", bx, top + 6, 14, u.s400, Ui.MUTED, bw, 20);
+            return;
+        }
+        int n = aeMatches.size();
+        float o = scrollArea("ae", rx, top, rw, lh, n * step - 2);
+        clip(rx, top, rw, lh);
+        for (int i = 0; i < n; i++) {
+            float ry = top + i * step - o;
+            if (ry > bottom || ry + 36 < top) continue;
+            final String name = aeMatches.get(i);
+            u.row(rx + 16, ry, rw - 32, 36, false);
+            u.middle(name, rx + 16 + 12, ry, 36, 15, u.s400, Ui.INK, rw - 32 - 36);
+            u.icon(Ui.Icon.CHEVRON_RIGHT, rx + rw - 16 - 28, ry + 10, 16, Ui.MUTED);
+            rowHit(rx + 16, ry, rw - 32, 36, top, bottom, "ae:" + i, () -> pickHeadphone(name));
+        }
+        if (o < n * step - 2 - lh - 1) u.fadeBottom(rx + 1, bottom - 28, rw - 2, 28, Ui.S1);
+        u.c.restore();
     }
 
     /** 1.0.3 Export tab: Files in Download only (a copy never goes to another player); pick which configs. */

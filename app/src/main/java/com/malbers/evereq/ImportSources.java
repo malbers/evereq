@@ -34,6 +34,8 @@ final class ImportSources {
         final EqConfigs.Config parsed;
         /** The file it came from (null for a player). */
         String file;
+        /** 1.0.4 headphone lookup: raw holds only the bands, EQ GAIN and switches, to lay onto the new blank config. */
+        boolean overlay;
         Item(JSONObject raw, EqConfigs.Config parsed) { this.raw = raw; this.parsed = parsed; }
     }
 

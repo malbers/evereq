@@ -173,6 +173,32 @@ public final class EqWrite {
         return out;
     }
 
+    /**
+     * 1.0.4 headphone lookup: a profile's bands laid onto the new blank config. Unlike {@link #copy}, the source holds
+     * only the bands, EQ GAIN and the two switches, so the blank config keeps everything else it came with (its id,
+     * name, type, createTime and the player's own defaults). Parametric EQ on, per-ear off, FIR off.
+     */
+    public static Copy overlay(JSONObject blank, JSONObject profile) throws JSONException {
+        JSONObject c = new JSONObject(blank.toString());
+        c.put("type", blank.optInt("type", USER_CONFIG));
+        c.put("isDSP", false);
+        c.put("settingType", profile.optInt("settingType", 0));
+        c.put("enableEQ", profile.optBoolean("enableEQ", true));
+        c.put("enableEQRight", profile.optBoolean("enableEQRight", true));
+        for (String[] row : ROWS) {
+            JSONArray src = profile.getJSONArray(row[0]), base = c.optJSONArray(row[0]), out = new JSONArray();
+            for (int i = 0; i < src.length(); i++) {
+                JSONObject b = base != null && i < base.length() && base.optJSONObject(i) != null
+                    ? new JSONObject(base.getJSONObject(i).toString()) : new JSONObject();
+                JSONObject s = src.getJSONObject(i);
+                for (String k : new String[]{"bw", "bypass", "fc", "gain", "q", "type", "volume"}) b.put(k, s.get(k));
+                out.put(b);
+            }
+            c.put(row[0], out);
+        }
+        return new Copy(c);
+    }
+
     /** What the import compares between the original and the copy, read back from the player. */
     static final String[] COMPARED = {"settingType", "enableEQ", "enableEQRight", "enableGeq", "enableGeqRight",
         "enableLoudness", "enableLoudnessRight", "loudness", "loudnessRight", "enableHpf", "enableHpfRight", "enableLpf",
