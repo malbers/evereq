@@ -781,7 +781,7 @@ public class MainActivity extends Activity implements EqView.Actions {
         if (v != null && downloadState == null) {
             List<String> lines = ReleaseNotes.fromMarkdown(prefs().getString("upd_notes", null));
             if (!lines.isEmpty()) {
-                view.showNotes("EverEQ " + v + " is available. What's new:", lines, "Download " + v, this::download);
+                view.showReleaseNotes("EverEQ " + v + " is available. What's new:", lines, "Download " + v, this::download, v);
                 return;
             }
         }
@@ -914,8 +914,8 @@ public class MainActivity extends Activity implements EqView.Actions {
         String seen = prefs().getString("seen_version", null);
         prefs().edit().putString("seen_version", BuildConfig.VERSION_NAME).apply();
         if (seen == null || seen.equals(BuildConfig.VERSION_NAME)) return;
-        ui.postDelayed(() -> view.showNotes("Updated to EverEQ " + BuildConfig.VERSION_NAME + ". What's new:",
-            ReleaseNotes.all(), null, null), 800);
+        ui.postDelayed(() -> view.showReleaseNotes("Updated to EverEQ " + BuildConfig.VERSION_NAME + ". What's new:",
+            ReleaseNotes.all(), null, null, BuildConfig.VERSION_NAME), 800);
     }
 
     // ---- old installers: only EverEQ's own downloads, once per version, only on a tap (Cancel focused)

@@ -13,6 +13,13 @@ public class ReleaseNotesTest {
         assertTrue(all.stream().allMatch(l -> l.startsWith("# ") || l.startsWith("## ") || l.startsWith("• ")));
     }
 
+    /** "Read on phone" opens the version's public page, also from a private test build. */
+    @Test public void readOnPhoneOpensThePublicRelease() {
+        assertEquals("1.0.5", ReleaseNotes.releaseTag("1.0.5"));
+        assertEquals("1.0.5-beta.4", ReleaseNotes.releaseTag("1.0.5-beta.4"));
+        assertEquals("https://github.com/malbers/evereq/releases/tag/v1.0.5-beta.4", ReleaseNotes.releaseUrl("1.0.5-beta.4-2"));
+    }
+
     @Test public void markdownGroupBecomesTitleAndSubBulletsStay() {
         String md = "**1.0.19** (9 December 2026)\n- **Big release!** Thanks.\n- **Dynamic range**\n"
             + "  - **DSD!** Measured.\n  - ALAC too.\n- **Lyrics**\n  - **Big lyrics!** Couch.\n";

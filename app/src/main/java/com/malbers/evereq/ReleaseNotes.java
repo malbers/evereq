@@ -22,7 +22,7 @@ public final class ReleaseNotes {
      */
     static final String[][] NOTES = {
         {"1.0.5", "2026-12-23",
-            "A tinnitus filter! Experimental: set your pitch, then try a narrow notch or a gentle boost there, with or without an audiogram. Not a treatment. Thanks to Nick B. for the idea."},
+            "A tinnitus filter! Experimental: set your pitch, then try a narrow notch or a gentle boost there, with or without an audiogram. Not a treatment. Tap Read on phone for how to use it. Thanks to Nick B. for the idea."},
         {"1.0.4", "2026-12-23",
             "Find your headphones! Type your model, pick a profile from the AutoEq database, and EverEQ adds it as a new config. Over-ear for now. Thanks to Václav H.",
             "Copies are always yours! Import the player's built-in config and you can now delete the copy."},
@@ -48,6 +48,16 @@ public final class ReleaseNotes {
             "Pick up where you left off! Go enter the EQ on the Eversolo and come back: EverEQ reopens on the same step.",
             "Your numbers stay home! Your audiogram never leaves the player. Not a hearing aid or medical advice."},
     };
+
+    /** "1.0.5-beta.4-2" (a private test build) → "1.0.5-beta.4", the public release it belongs to; others unchanged. */
+    static String releaseTag(String version) {
+        return version.replaceFirst("^(\\d+\\.\\d+\\.\\d+-beta\\.\\d+)-\\d+$", "$1");
+    }
+
+    /** The version's page on GitHub, with the long notes ("Read on phone"). */
+    static String releaseUrl(String version) {
+        return "https://github.com/malbers/evereq/releases/tag/v" + releaseTag(version);
+    }
 
     /** Every bundled release as dialog lines, newest first. */
     public static List<String> all() {

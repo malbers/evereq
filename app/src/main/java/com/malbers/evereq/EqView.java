@@ -151,6 +151,9 @@ final class EqView extends View {
 
     // sheet (release notes, explainers, QR, confirm, name box, busy) and toast
     private String dlgTitle, dlgAction, dlgCancel, dlgQr;
+    /** 1.0.5-beta.4: the version "Read on phone" opens (release notes only), and what closing the sheet goes back to. */
+    private String dlgPhone;
+    private Runnable dlgBack;
     private List<String> dlgLines;
     private Runnable dlgRun;
     private boolean dlgWide;
@@ -214,6 +217,27 @@ final class EqView extends View {
         focus = action != null ? "dlg:action" : "dlg:cancel";
     }
 
+    /** 1.0.5-beta.4 (as in EverSignal): release notes with "Read on phone", a QR to that version's page on GitHub. */
+    void showReleaseNotes(String title, List<String> lines, String action, Runnable run, String version) {
+        showNotes(title, lines, action, run);
+        dlgPhone = version;
+    }
+
+    /** The QR in place of the notes; Back or Close returns to them, scrolled where they were. */
+    private void readOnPhone() {
+        String title = dlgTitle, action = dlgAction, version = dlgPhone;
+        List<String> lines = dlgLines;
+        Runnable run = dlgRun;
+        float at = off("dlg");
+        showQr("Read on your phone", "Scan the code for the full release notes, with how to use what's new.\n\n"
+            + "They open in your phone's browser, so you can translate them there too.", ReleaseNotes.releaseUrl(version));
+        dlgBack = () -> {
+            showReleaseNotes(title, lines, action, run, version);
+            offs.put("dlg", at);
+            focus = "dlg:phone";
+        };
+    }
+
     /** A confirm: the safe choice (Cancel) has the focus, so the remote's OK cancels. */
     void confirm(String title, String message, String action, Runnable run) {
         openSheet(title, split(message), action, run, "Cancel", null, false);
@@ -261,13 +285,21 @@ final class EqView extends View {
     private void openSheet(String title, List<String> lines, String action, Runnable run, String cancel, String qr, boolean wide) {
         hideInput();
         dlgTitle = title; dlgLines = lines; dlgAction = action; dlgRun = run; dlgCancel = cancel; dlgQr = qr; dlgWide = wide;
+        dlgPhone = null; dlgBack = null;
         offs.put("dlg", 0f);
         invalidate();
     }
 
     boolean dialogOpen() { return dlgTitle != null; }
 
-    private void closeDialog() { hideInput(); dlgTitle = null; dlgLines = null; dlgRun = null; dlgQr = null; focus = null; invalidate(); }
+    private void closeDialog() {
+        hideInput();
+        dlgTitle = null; dlgLines = null; dlgRun = null; dlgQr = null; dlgPhone = null; focus = null;
+        Runnable back = dlgBack;
+        dlgBack = null;
+        if (back != null) back.run();
+        invalidate();
+    }
 
     /** Closes whatever sheet is open (MainActivity: the busy sheet when the work ends). */
     void closeSheet() { closeDialog(); }
@@ -1572,7 +1604,7 @@ final class EqView extends View {
         u.divider(x, y + 2 * rh, x + w);
         settingRow(x, y + 2 * rh, w, rh, "Release notes", "What's new in each version of EverEQ.", 40);
         u.icon(Ui.Icon.CHEVRON_RIGHT, x + w - 16 - 20, y + 2 * rh + (rh - 20) / 2, 20, Ui.MUTED);
-        u.hit(x, y + 2 * rh, w, rh, "notes", () -> showNotes("EverEQ release notes", ReleaseNotes.all(), null, null));
+        u.hit(x, y + 2 * rh, w, rh, "notes", () -> showReleaseNotes("EverEQ release notes", ReleaseNotes.all(), null, null, BuildConfig.VERSION_NAME));
         u.divider(x, y + 3 * rh, x + w);
         settingRow(x, y + 3 * rh, w, rh, "Feedback", "A bug, an idea, or it works on your model? Scan a code to tell me.", 40);   // 1.0.2
         u.icon(Ui.Icon.CHEVRON_RIGHT, x + w - 16 - 20, y + 3 * rh + (rh - 20) / 2, 20, Ui.MUTED);
@@ -1770,6 +1802,10 @@ final class EqView extends View {
         } else if (dlgCancel != null) {
             bx -= u.buttonWidth(dlgCancel, null);
             u.button(dlgCancel, null, bx, by, true, "dlg:cancel", this::closeDialog);
+        }
+        if (dlgPhone != null) {
+            bx -= 8 + u.buttonWidth("Read on phone", null);
+            u.button("Read on phone", null, bx, by, false, "dlg:phone", this::readOnPhone);
         }
         if (o < total - (bottom - top) - 1) u.text("Scroll for more", x + 16, by + 25, 12, u.s400, Ui.MUTED, 200);
     }
