@@ -17,6 +17,9 @@ A free Android app that runs right on your Eversolo streamer.
 > "I woke up to the best Christmas EVER today. EverEQ. I'm 66 and like you say, just when I can afford stuff my hearing goes. ... I have played around with the PEQ FIR for almost a year now, asking ChatGPT to assist with settings. I just could not get it to sound better. I took my Audiogram this morning, installed the APK. Absolute bliss. The music sounds like I remember it."<br>
 > **Nils H.**
 
+> [!TIP]
+> **Beta testers wanted: do you have ringing in your ears?** The [1.0.5 beta](https://github.com/malbers/evereq/releases) has an experimental tinnitus filter, and I need your help to learn whether it makes music more pleasant. You don't need an audiogram. [Here's how to try it](#find-your-tinnitus-pitch), step by step, with test tones to find your pitch. Then tell me how it went: "no different" helps too. Not a treatment or medical advice.
+
 > [!IMPORTANT]
 > **Not a hearing aid or medical advice. Start at a low volume.** EverEQ gives you a careful starting point, made from the standard "half-gain" rule. Adjust by ear.
 
