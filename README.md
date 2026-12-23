@@ -161,11 +161,13 @@ The beta has a tinnitus filter: a narrow notch, or a gentle boost, right at the 
 
 ### 1. Find your pitch with the test tones
 
-Play these on your phone, a computer or your Eversolo, on headphones if you can.
+Play them on your phone, a computer or your Eversolo, on headphones if you can. **Press play for all nine tones, one after the other.** Pause or skip back whenever you like.
+
+https://github.com/user-attachments/assets/bb810599-d50c-489d-97a2-32366b8047f8
+
+Want one tone for longer, or on your player? Tap to download it, or [download them all](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/evereq-test-tones.zip) (30 seconds each), unzip, and copy them to your player.
 
 [**3 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/3-khz.mp3) · [**4 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/4-khz.mp3) · [**5 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/5-khz.mp3) · [**6 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/6-khz.mp3) · [**7 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/7-khz.mp3) · [**8 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/8-khz.mp3) · [**10 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/10-khz.mp3) · [**12 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/12-khz.mp3) · [**14 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/14-khz.mp3)
-
-Tap one to play it, or [download them all](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/evereq-test-tones.zip) (30 seconds each), unzip, and copy them to your player.
 
 1. **Turn your EQ off** and start with the volume low. The tones are quiet on purpose.
 2. **Play 3 kHz first.** Set a comfortable volume, then leave it alone.
