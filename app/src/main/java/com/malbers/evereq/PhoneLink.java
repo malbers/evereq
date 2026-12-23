@@ -135,11 +135,14 @@ final class PhoneLink {
         b.append("<p>Independent EQ <b>").append(r.perEar ? "ON" : "OFF").append("</b> · Parametric EQ <b>ON</b>")
             .append(r.perEar ? " (both rows)" : "").append("</p>");
         b.append("<p>EQ GAIN <b>").append(esc(Check.db(r.start))).append("</b>").append(r.perEar ? " on both rows" : "")
-            .append(" · every band type <b>Peak</b> · leave each <b>F</b> as it is</p>");
+            .append(" · every band type <b>Peak</b> · ").append(Tinnitus.applied(r)
+                ? "band 1: set <b>F</b> to <b>" + esc(Tinnitus.moveText(r)) + "</b>, leave every other <b>F</b> as it is"
+                : "leave each <b>F</b> as it is").append("</p>");
         rows(b, r.perEar ? "L row" : "Bands", r.left, "L");
         if (r.perEar) rows(b, "R row", r.right, "R");
         b.append("<div class=\"k\">Then</div><p>Configure output EQ › your output › ON › pick <b>")
             .append(esc(Guide.configName(r))).append("</b>. Back in EverEQ: I'm done, check it.</p>");
+        if (Tinnitus.applied(r)) b.append("<p class=\"s\">Tinnitus ").append(Tinnitus.word(r)).append(": ").append(esc(Tinnitus.WARNING)).append("</p>");
         b.append("<p class=\"s\">").append(esc(EqView.DISCLAIMER))
             .append(" This page is on your home network only, while EverEQ shows its steps.</p></body></html>");
         return b.toString();

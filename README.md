@@ -44,6 +44,7 @@ Had a hearing test? Then you have a chart that shows exactly which frequencies y
 - [Why did I build this?](#why-did-i-build-this)
 - [What you get](#what-you-get)
 - [Find your headphones](#find-your-headphones)
+- [Find your tinnitus pitch](#find-your-tinnitus-pitch)
 - [Import and export](#import-and-export)
 - [How it works out your EQ](#how-it-works-out-your-eq)
 - [What it never does](#what-it-never-does)
@@ -143,6 +144,67 @@ EverEQ creates a **new** config with the profile's bands, the same for left and 
 - **Over-ear headphones only for now,** no in-ears.
 - **Your hearing or your headphones, one at a time.** The audiogram EQ and a headphone profile are separate configs. EverEQ doesn't combine them.
 - **It needs the internet,** to get the headphone list and the profiles from GitHub.
+
+## Find your tinnitus pitch
+
+*Experimental, and only in the [1.0.5 beta](https://github.com/malbers/evereq/releases) for now. Not a treatment or medical advice.*
+
+The beta has a tinnitus filter: a narrow notch, or a gentle boost, right at the pitch of your ringing. An owner, Nick B., suggested it. **You don't need an audiogram to use it.**
+
+**Does it help?** I don't know yet. On my DMP-A6 (Gen 1) the notch does what it should: a test tone at that pitch nearly disappears. Whether music is more pleasant with it on is what I'd like you to tell me. I'm not promising it does anything for the ringing itself.
+
+> [!IMPORTANT]
+> **Start at a low volume, and stop if your tinnitus gets worse.** If your ringing is in one ear only, beats in time with your pulse, or came on suddenly, see a doctor.
+
+### 1. Find your pitch with the test tones
+
+Play these on your phone, a computer or your Eversolo, on headphones if you can.
+
+[**3 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/3-khz.mp3) · [**4 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/4-khz.mp3) · [**5 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/5-khz.mp3) · [**6 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/6-khz.mp3) · [**7 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/7-khz.mp3) · [**8 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/8-khz.mp3) · [**10 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/10-khz.mp3) · [**12 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/12-khz.mp3) · [**14 kHz**](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/14-khz.mp3)
+
+Tap one to play it, or [download them all](https://raw.githubusercontent.com/malbers/evereq/main/docs/tones/evereq-test-tones.zip) (30 seconds each), unzip, and copy them to your player.
+
+1. **Turn your EQ off** and start with the volume low. The tones are quiet on purpose.
+2. **Play 3 kHz first.** Set a comfortable volume, then leave it alone.
+3. **Go up from there** and pick the tone closest to your ringing. Between two? Go for the middle.
+4. **Check half and double that number too.** By ear it's easy to be an octave off, so if you picked 8 kHz, listen to 4 again as well.
+5. **Different in each ear?** Do one ear at a time and write down both.
+
+**Never turn it up for a tone you can't hear.** It can still be loud enough to hurt your ears. A filter up there wouldn't do anything for you either, so go lower. And this isn't a hearing test: phones and headphones all play these a little differently.
+
+### 2. Set the filter
+
+1. In EverEQ, tap **New from audiogram**.
+2. **Have an audiogram?** Enter it as usual. **No audiogram?** Leave every point blank.
+3. Tap **Tinnitus** at the bottom of the screen.
+4. Pick **Notch** or **Boost**. Not sure? Start with Notch.
+   - **Notch** takes 15 dB out of a narrow band (half an octave) at your pitch.
+   - **Boost** lifts that same band by up to 4 dB.
+5. **Set your pitch** with − and +, for each ear, anywhere from 1 to 16 kHz. Leave an ear on **None** and it gets no filter. (With both ears averaged, there's one pitch for both.)
+6. Tap **Done**, then **Calculate**.
+
+With an audiogram, the filter is added to your hearing EQ. A notch undoes your hearing boost around that pitch, so music can sound a little duller there. A boost never takes the total past +10 dB. Without an audiogram, the filter is all you get: no hearing boost and no bass lift.
+
+### 3. Put it on your player
+
+1. Tap **Put on player** and keep the suggested name, for example **Tinnitus notch 8k**, or **Audiogram 50% notch 8k** with an audiogram. EverEQ makes a **new** config and checks every band. Your other configs stay as they are.
+2. On the Eversolo's EQ screen, open **Configure output EQ**, make sure your output is on, and pick the new config.
+3. **Want to hear that it's working?** Play the tone closest to your pitch on the Eversolo, at a low volume. With the notch on it should be a lot quieter than with your EQ off.
+
+### 4. Compare it fairly
+
+1. **Pick what you compare with.** With an audiogram, that's your normal EverEQ config without the filter (no config yet? Set Tinnitus to **Off**, calculate, and put that one on your player too). Without an audiogram, it's EQ off.
+2. **Same song, same volume,** a few minutes with each. A boost plays a little quieter overall, because EQ GAIN goes down to make room for it. Match the loudness by ear first, or the louder one wins.
+3. **Then a minute of silence.** Notice whether your ringing is the same, softer or worse.
+4. **Try it on another day too.** One session doesn't say much.
+
+### 5. Switch back
+
+Go to **Configure output EQ** and pick your normal config again, or turn EQ off for that output. That's it, nothing else on your player has changed. If you don't want to keep the filter's config, delete it on the Eversolo's own EQ screen. For your next calculation, set **Tinnitus** back to **Off**.
+
+### Tell me how it went
+
+In EverEQ, **Settings › Send feedback**. What helps me most: your Eversolo model, headphones or speakers, the pitch you set, notch or boost, and whether music was more pleasant with it on, with it off, or no different. "No different" is just as useful. Please leave your hearing test numbers out.
 
 ## Import and export
 

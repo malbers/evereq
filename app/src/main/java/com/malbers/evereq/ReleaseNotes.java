@@ -21,6 +21,8 @@ public final class ReleaseNotes {
      * (hifi/files/evereq/release-notes-long-github.md in Michael's repo).
      */
     static final String[][] NOTES = {
+        {"1.0.5", "2026-12-23",
+            "A tinnitus filter! Experimental: set your pitch, then try a narrow notch or a gentle boost there, with or without an audiogram. Not a treatment. Thanks to Nick B. for the idea."},
         {"1.0.4", "2026-12-23",
             "Find your headphones! Type your model, pick a profile from the AutoEq database, and EverEQ adds it as a new config. Over-ear for now. Thanks to Václav H.",
             "Copies are always yours! Import the player's built-in config and you can now delete the copy."},

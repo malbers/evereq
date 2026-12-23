@@ -27,7 +27,7 @@ public final class Audiogram {
     static final int[] OCTAVE = {250, 500, 1000, 2000, 4000, 8000};
     /** Half-octave points and their neighbours. */
     static final int[][] HALF = {{1500, 1000, 2000}, {3000, 2000, 4000}, {6000, 4000, 8000}};
-    /** The Eversolo's default Parametric bands; EverEQ never moves them. */
+    /** The Eversolo's default Parametric bands. The audiogram never moves them; the tinnitus filter moves the first. */
     public static final double[] A6_BANDS = {31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
     static final int[] SOLVE_BANDS = {250, 500, 1000, 2000, 4000, 8000};
     public static final double Q_POINT = 1.4, Q_BASS = 0.7, Q_FLAT = 1.0;
@@ -78,8 +78,18 @@ public final class Audiogram {
         public final boolean perEar;
         public final int strength;
         public final double bass, cap;
+        /** 1.0.5: the tinnitus filter asked for (NONE = none), and whether there was an audiogram at all. */
+        public final Tinnitus tinnitus;
+        public final boolean tested;
 
         Result(Band[] left, Band[] right, double[] gains, List<Note> notes, boolean perEar, int strength, double bass, double cap) {
+            this(left, right, gains, notes, perEar, strength, bass, cap, Tinnitus.NONE, true);
+        }
+
+        Result(Band[] left, Band[] right, double[] gains, List<Note> notes, boolean perEar, int strength, double bass, double cap,
+               Tinnitus tinnitus, boolean tested) {
+            this.tinnitus = tinnitus;
+            this.tested = tested;
             this.left = left;
             this.right = right;
             this.start = gains[0];
@@ -223,7 +233,7 @@ public final class Audiogram {
         return new double[]{limit(-r05(start)), limit(-safe)};
     }
 
-    private static double limit(double g) {
+    static double limit(double g) {
         double v = Math.max(EQ_GAIN_MIN, Math.min(EQ_GAIN_MAX, g));
         return v == 0 ? 0.0 : v;
     }
@@ -231,6 +241,17 @@ public final class Audiogram {
     private static void check(Double[] ear) {
         if (ear == null || ear.length != FREQS.length) throw new IllegalArgumentException("need " + FREQS.length + " thresholds");
         for (Double v : ear) if (v != null && !validThreshold(v)) throw new IllegalArgumentException("threshold out of range: " + v);
+    }
+
+    /**
+     * 1.0.5: the whole calculation, with the tinnitus filter when it's on. Without an audiogram the filter works alone:
+     * the bass lift belongs to the hearing correction, so it's left out. Filter off = exactly the maths below.
+     */
+    public static Result calculate(Double[] left, Double[] right, boolean perEar, int strength, double cap, double bass, Tinnitus t) {
+        boolean tested = Saved.any(left) || Saved.any(right);
+        if (t.on() && !tested) bass = 0;
+        Result r = perEar ? perEar(left, right, strength, cap, bass) : average(left, right, strength, cap, bass);
+        return t.on() ? Tinnitus.apply(r, t, tested) : r;
     }
 
     /** One curve from both ears (averaged where both were tested). */

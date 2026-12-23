@@ -67,7 +67,7 @@ final class EqView extends View {
 
     enum Screen {
         CONFIGS("Configs"), AUDIOGRAM("Audiogram"), RESULT("Calculate"), GUIDE("Guide"), CHECK("Check"), SETTINGS("Settings"),
-        IMPORT("Import"), APPS("Apps");
+        IMPORT("Import"), APPS("Apps"), TINNITUS("Tinnitus");
         final String label;
         Screen(String label) { this.label = label; }
     }
@@ -91,6 +91,8 @@ final class EqView extends View {
     int strength = 50;
     double bass = 3;
     boolean perEar = true;
+    /** 1.0.5 (experimental): the tinnitus filter, off unless picked on its own screen. */
+    Tinnitus tinnitus = Tinnitus.NONE;
     private String editCell = "cell:L:0";
 
     /** 1.0.2 (L2): select this config id when the list next arrives (a config EverEQ just made). */
@@ -327,6 +329,9 @@ final class EqView extends View {
 
     boolean hasEntry() { return Saved.any(left) || Saved.any(right); }
 
+    /** Something to calculate from: an audiogram, or the tinnitus filter on its own. */
+    boolean hasInput() { return hasEntry() || tinnitus.on(); }
+
     private int filledCount() {
         int n = 0;
         for (Double v : left) if (v != null) n++;
@@ -336,12 +341,13 @@ final class EqView extends View {
 
     /** The result from the current entry (no screen change). */
     void computeResult() {
-        result = perEar ? Audiogram.perEar(left, right, strength, 10, bass) : Audiogram.average(left, right, strength, 10, bass);
+        result = Audiogram.calculate(left, right, perEar, strength, 10, bass, tinnitus);
         report = null; checkPick = null; checkError = null;
     }
 
     void calculate() {
         computeResult();
+        checkName = null;   // 1.0.5: a new result is never checked against the config made from an earlier one
         go(Screen.RESULT);
     }
 
@@ -363,6 +369,7 @@ final class EqView extends View {
             case SETTINGS: drawSettings(); break;
             case IMPORT: drawImport(); break;
             case APPS: drawApps(); break;
+            case TINNITUS: drawTinnitus(); break;
         }
         if (searchOn && !searchWanted) hideSearchInput();   // 1.0.4: the search box left the screen: the keyboard goes too
         if (toast != null && System.currentTimeMillis() < toastUntil) drawToast();
@@ -395,7 +402,7 @@ final class EqView extends View {
     private Screen backTarget() {
         switch (screen) {
             case AUDIOGRAM: case IMPORT: return Screen.CONFIGS;
-            case RESULT: return Screen.AUDIOGRAM;
+            case RESULT: case TINNITUS: return Screen.AUDIOGRAM;
             case GUIDE: return Screen.RESULT;
             case CHECK: return madeHere ? Screen.RESULT : Screen.GUIDE;   // L4
             case SETTINGS: return settingsFrom;
@@ -782,7 +789,87 @@ final class EqView extends View {
             i -> { perEar = i == 0; a.inputChanged(); });
         float cx = GX + N * CELL_STEP - 6 + 16;
         audiogramChart(cx, y, xr() - cx, CB - y);
-        footer(DISCLAIMER, null, null, null, null, "Calculate", null, this::calculate);
+        String tin = tinnitus.mode == Tinnitus.OFF ? "off" : !tinnitus.on() ? "no pitch set"
+            : tinnitus.mode == Tinnitus.BOOST ? "boost" : "notch";
+        footer(hasEntry() ? DISCLAIMER : DISCLAIMER + " No audiogram? Tap Tinnitus to use that filter on its own.",
+            "Tinnitus: " + tin, null, "tinnitus", () -> go(Screen.TINNITUS), "Calculate", null, this::calculate);
+    }
+
+    // ---------------------------------------------------------------- the tinnitus filter (1.0.5, experimental)
+
+    private void drawTinnitus() {
+        head("Tinnitus filter");
+        headerRight("experimental", xr());
+        float y = drawBar(CT), h = CB - y, x = Ui.PAD, w = (xr() - x) * 0.5f - 4;
+        u.card(x, y, w, h);
+        u.label("FILTER", x + 16, y + 24, Ui.MUTED);
+        u.segmented(x + 16, y + 34, 40, new String[]{"Off", "Notch", "Boost"}, tinnitus.mode, "tin:mode:",
+            i -> setTinnitus(new Tinnitus(i, tinnitus.left, tinnitus.right)));
+        u.label("YOUR TINNITUS PITCH", x + 16, y + 104, Ui.MUTED);
+        if (perEar) {
+            pitchRow("L", "✕ Left", Ui.EAR_L, tinnitus.left, x + 16, y + 116, p -> setTinnitus(new Tinnitus(tinnitus.mode, p, tinnitus.right)));
+            pitchRow("R", "○ Right", Ui.EAR_R, tinnitus.right, x + 16, y + 164, p -> setTinnitus(new Tinnitus(tinnitus.mode, tinnitus.left, p)));
+        } else pitchRow("B", "Both", Ui.INK, tinnitus.shared(), x + 16, y + 116, p -> setTinnitus(new Tinnitus(tinnitus.mode, p, p)));
+        u.iconButton(Ui.Icon.HELP, x + w - 8 - 36, y + 6, 36, "tin:help", this::explainTinnitus);
+        String alone = hasEntry() ? "" : " No audiogram needed. This works on its own.";   // beta.3 (Michael: "didn't realize that")
+        u.para(tinnitus.mode == Tinnitus.OFF ? "Notch takes 15 dB out at your pitch. Boost adds up to 4 dB." + alone
+            : !tinnitus.on() ? "Set a pitch, or nothing happens." + alone
+            : !hasEntry() ? (tinnitus.mode == Tinnitus.NOTCH ? "Takes 15 dB out at your pitch." : "Adds up to 4 dB at your pitch.") + alone
+            : tinnitus.mode == Tinnitus.NOTCH ? "Takes 15 dB out at your pitch. That undoes your hearing boost there too."
+            : "Adds up to 4 dB at your pitch, never past +10 dB in total.",
+            x + 16, y + 210, 13, u.s400, Ui.MUTED, w - 32, 18);
+
+        float rx = x + w + 8, rw = xr() - rx;
+        u.card(rx, y, rw, h);
+        u.label("WHAT DOES YOURS SOUND LIKE?", rx + 16, y + 24, Ui.MUTED);
+        float ty = y + 32;
+        for (String[] s : Tinnitus.SOUNDS) {
+            ty += 23;
+            u.text(s[0], rx + 16, ty - 6, 13, u.m500, Ui.INK, 74);
+            u.text(s[1], rx + 16 + 78, ty - 6, 13, u.s400, Ui.INK, rw - 32 - 78);
+        }
+        u.para(Tinnitus.CHECK_IT, rx + 16, ty + 6, 13, u.s400, Ui.MUTED, rw - 32, 18);
+        u.pill("Test tones", rx + 16, y + h - 12 - 30, "tin:tones", () -> showQr("Find your pitch with test tones",
+            "Scan the code: the tones are on EverEQ's page. Play them on your phone, a computer or this player.\n\n"
+            + "Use headphones and turn this EQ off. Set a comfortable volume on the 3 kHz tone, then leave it alone. "
+            + "Pick the tone closest to your ringing. Never turn it up for a tone you can't hear.", Tinnitus.TONES_URL));
+        footer(Tinnitus.WARNING, null, null, null, null, "Done", null, () -> go(Screen.AUDIOGRAM));
+    }
+
+    private void explainTinnitus() {
+        List<String> l = new ArrayList<>();
+        l.add("# Notch");
+        l.add("Takes 15 dB out of a narrow band (half an octave) at your pitch. With an audiogram, that undoes your hearing "
+            + "boost around that pitch, so music sounds softer or duller there.");
+        l.add("# Boost");
+        l.add("Lifts that same band by up to 4 dB. With an audiogram, the total there never goes past +10 dB. EQ GAIN goes "
+            + "down by what the boost adds.");
+        l.add("# Good to know");
+        l.add("• Only one ear? Leave the other on None.");
+        l.add("• No audiogram? The filter works on its own, without the bass lift.");
+        l.add("• Compare with your normal EQ: same song, same volume, a few minutes each. Then a minute of silence.");
+        l.add("• Ringing in one ear only, in time with your heartbeat, or that came on suddenly? See a doctor.");
+        l.add("• " + Tinnitus.WARNING);
+        showNotes("The tinnitus filter", l, null, null);
+    }
+
+    private void setTinnitus(Tinnitus t) { tinnitus = t; a.inputChanged(); invalidate(); }
+
+    /** One ear's pitch: the value between − and +, then None. */
+    private void pitchRow(String key, String label, int col, Integer pitch, float x, float y, java.util.function.Consumer<Integer> set) {
+        u.middle(label, x, y, 40, 14, u.s600, col, 60);
+        float px = x + 64;
+        pitchButton("−", px, y, "tin:" + key + ":minus", () -> set.accept(Tinnitus.step(pitch, -1)));
+        u.card(px + 48, y, 84, 40);
+        u.centered(pitch == null ? "None" : Check.hz(pitch), px + 48, y, 84, 40, 14, u.m500, pitch == null ? Ui.MUTED : Ui.INK);
+        pitchButton("+", px + 140, y, "tin:" + key + ":plus", () -> set.accept(Tinnitus.step(pitch, 1)));
+        tool("None", px + 192, y + 5, "tin:" + key + ":none", pitch == null ? null : () -> set.accept(null));
+    }
+
+    private void pitchButton(String label, float x, float y, String key, Runnable r) {
+        u.strokeRect(x, y, 40, 40, Ui.R, Ui.LINE, 1.5f);
+        u.centered(label, x, y, 40, 40, 18, u.s600, Ui.INK);
+        u.hit(x, y, 40, 40, key, r);
     }
 
     /** A 30 px tool button (outlined, ink text). Disabled when r is null. */
@@ -873,7 +960,8 @@ final class EqView extends View {
     private void drawResult() {
         Audiogram.Result r = result;
         head("Your EQ, calculated");
-        headerRight(r.strength + "% · " + (r.bass > 0 ? "bass +" + Check.q(r.bass) : "no bass lift") + " · " + (r.perEar ? "per ear" : "ears averaged"), xr());
+        headerRight(!r.tested && Tinnitus.applied(r) ? "tinnitus " + Tinnitus.word(r) + " only · " + (r.perEar ? "per ear" : "both ears")
+            : r.strength + "% · " + (r.bass > 0 ? "bass +" + Check.q(r.bass) : "no bass lift") + " · " + (r.perEar ? "per ear" : "ears averaged"), xr());
         float y = drawBar(CT), h = CB - y;
         float x = Ui.PAD, tw = 300;
         u.card(x, y, tw, h);
@@ -886,6 +974,8 @@ final class EqView extends View {
         u.label("Q", c3, y + 24, Ui.MUTED);
         // the note and Guide me (enter it by hand) at the bottom of the table
         String foot = "All Peak filters, F as it is. 63 and 125 Hz carry the bass lift.";
+        if (Tinnitus.applied(r)) foot = "All Peak. Row 1 is your tinnitus " + Tinnitus.word(r) + " (experimental). Every other F as it is.";
+        if (Tinnitus.held(r)) foot += " No tinnitus boost where your EQ is already at its +10 dB limit.";
         if (!r.notes.isEmpty()) {
             List<String> ns = new ArrayList<>();
             for (Audiogram.Note n : r.notes) ns.add(n.toString());
@@ -899,14 +989,19 @@ final class EqView extends View {
             float ry = rowsTop + (i + 1) * rh - rh * 0.3f;
             Audiogram.Band lb = r.left[i], rb = r.right[i];
             boolean flatRow = Math.abs(lb.gain) < 0.05 && Math.abs(rb.gain) < 0.05;
-            u.text(Check.hz(lb.fc), c0, ry, 13, u.m400, Ui.MUTED, 80);
+            // 1.0.5: the tinnitus band can sit at another pitch per ear, or be there for one ear only
+            Integer pl = i == 0 ? Tinnitus.pitch(r.left) : null, pr = i == 0 ? Tinnitus.pitch(r.right) : null;
+            boolean tin = pl != null || pr != null;
+            String f = !tin ? Check.hz(lb.fc) : pl != null && pr != null && !pl.equals(pr)
+                ? Tinnitus.shortHz(pl) + "/" + Tinnitus.shortHz(pr) : Check.hz(pl != null ? pl : pr);
+            u.text(f, c0, ry, 13, u.m400, tin ? Ui.INK : Ui.MUTED, 80);
             gainBar(c1, ry, 54, lb.gain, r.perEar ? Ui.EAR_L : Ui.ACCENT);   // Q2
-            u.text(Guide.plain(lb.gain) + mark(r, r.perEar ? "L" : "", lb.fc), c1, ry, 13, u.m400, Math.abs(lb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
+            u.text(Guide.plain(lb.gain) + (tin ? "" : mark(r, r.perEar ? "L" : "", lb.fc)), c1, ry, 13, u.m400, Math.abs(lb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
             if (r.perEar) {
                 gainBar(c2, ry, 54, rb.gain, Ui.EAR_R);
-                u.text(Guide.plain(rb.gain) + mark(r, "R", rb.fc), c2, ry, 13, u.m400, Math.abs(rb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
+                u.text(Guide.plain(rb.gain) + (tin ? "" : mark(r, "R", rb.fc)), c2, ry, 13, u.m400, Math.abs(rb.gain) < 0.05 ? Ui.MUTED : Ui.INK, 66);
             }
-            u.text(Check.q(lb.q), c3, ry, 13, u.m400, flatRow ? Ui.MUTED : Ui.INK, 40);
+            u.text(Check.q(tin && pl == null ? rb.q : lb.q), c3, ry, 13, u.m400, flatRow ? Ui.MUTED : Ui.INK, 40);
         }
         u.para(foot, c0, y + h - 12 - noteH, 12, u.s400, Ui.MUTED, nw, 16);
 

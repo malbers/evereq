@@ -53,6 +53,7 @@ public class MainActivity extends Activity implements EqView.Actions {
         float bass = prefs().getFloat("bass", 3f);
         view.bass = bass == 2f ? 2 : bass == 0f ? 0 : 3;
         view.perEar = prefs().getBoolean("per_ear", true);
+        view.tinnitus = new Tinnitus(prefs().getInt("tin_mode", 0), prefs().getInt("tin_L", 0), prefs().getInt("tin_R", 0));
         setContentView(root());
         view.requestFocus();
         immersive();
@@ -121,12 +122,12 @@ public class MainActivity extends Activity implements EqView.Actions {
     private void restoreScreen() {
         EqView.Screen to;
         try { to = EqView.Screen.valueOf(prefs().getString("screen", "CONFIGS")); } catch (Exception e) { to = EqView.Screen.CONFIGS; }
-        if ((to == EqView.Screen.RESULT || to == EqView.Screen.GUIDE || to == EqView.Screen.CHECK) && view.hasEntry()) {
+        if ((to == EqView.Screen.RESULT || to == EqView.Screen.GUIDE || to == EqView.Screen.CHECK) && view.hasInput()) {
             view.computeResult();
             view.checkName = prefs().getString("check_name", null);
             view.restore(to);
             if (to == EqView.Screen.CHECK) runCheck();
-        } else if (to == EqView.Screen.AUDIOGRAM) {
+        } else if (to == EqView.Screen.AUDIOGRAM || to == EqView.Screen.TINNITUS) {
             view.restore(to);
         }
     }
@@ -631,6 +632,7 @@ public class MainActivity extends Activity implements EqView.Actions {
         StringBuilder t = new StringBuilder("EverEQ result, " + now("yyyy-MM-dd HH:mm") + "\n");
         t.append(r.strength).append("%, ").append(r.bass > 0 ? "bass lift +" + Check.q(r.bass) + " dB" : "no bass lift")
             .append(", ").append(r.perEar ? "each ear its own curve" : "both ears averaged").append("\n");
+        if (Tinnitus.applied(r)) t.append("Tinnitus ").append(Tinnitus.nameTag(r)).append(" (experimental)").append(r.tested ? "" : ", no audiogram").append("\n");
         t.append("EQ GAIN: START ").append(Guide.plain(r.start)).append(" dB, clip-safe ").append(Guide.plain(r.clipSafe)).append(" dB\n\n");
         int i = 1;
         for (String s : Guide.steps(r)) if (!s.startsWith("Scan the code")) t.append(i++).append(". ").append(s).append('\n');   // no QR in a text file
@@ -698,7 +700,9 @@ public class MainActivity extends Activity implements EqView.Actions {
 
     @Override public void inputChanged() {
         prefs().edit().putString("in_L", Saved.encode(view.left)).putString("in_R", Saved.encode(view.right))
-            .putInt("strength", view.strength).putFloat("bass", (float) view.bass).putBoolean("per_ear", view.perEar).apply();
+            .putInt("strength", view.strength).putFloat("bass", (float) view.bass).putBoolean("per_ear", view.perEar)
+            .putInt("tin_mode", view.tinnitus.mode).putInt("tin_L", view.tinnitus.left == null ? 0 : view.tinnitus.left)
+            .putInt("tin_R", view.tinnitus.right == null ? 0 : view.tinnitus.right).apply();
     }
 
     @Override public void openEverSignal() {
