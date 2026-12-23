@@ -1,14 +1,18 @@
-> **Coming soon:** headphone EQ lookup. Pick your headphones, and EverEQ converts and loads a matching AutoEq profile onto your Eversolo.
-
 | Your hearing test in… | …your EQ out |
 |---|---|
 | ![EverEQ audiogram entry: left and right ear, nine points from 250 Hz to 8 kHz, drawn as an audiogram chart (a made-up audiogram)](docs/screenshots/2-audiogram.jpg) | ![EverEQ result: ten bands per ear with a bar behind each boost, START and clip-safe EQ gain, the shape of the curve, and Save a copy, Guide me and Put on player (from the same made-up audiogram)](docs/screenshots/3-result.jpg) |
 
 *The audiogram in these pictures is made up.*
 
-# EverEQ: tune your Eversolo to your hearing
+# EverEQ: tune your Eversolo to your hearing and your headphones
 
-**Your hearing test, turned into an EQ for your Eversolo.** A free Android app that runs right on your Eversolo streamer. Tap in your audiogram on the player's screen (or from your phone or PC, by casting or PC control), and EverEQ works out a Parametric EQ for it, **puts it on your player for you** (or walks you through entering it by hand), then reads it back and tells you if every band landed.
+A free Android app that runs right on your Eversolo streamer.
+
+1. **Your hearing test, turned into an EQ.** Tap in your audiogram, on the player's screen or from your phone or PC (by casting or PC control), and EverEQ works out a Parametric EQ for it, each ear its own curve.
+2. **Find your headphones.** Type the model, pick a profile from the AutoEq database, and EverEQ loads it onto your player. Over-ear headphones for now.
+3. **Import and export your EQ.** Save each config as its own file, or copy one straight from another Eversolo. The Eversolo's own backup doesn't include EQ.
+
+**Every time, EverEQ makes a new config, then reads it back and checks every band.** It never changes or deletes the ones you have.
 
 > "I woke up to the best Christmas EVER today. EverEQ. I'm 66 and like you say, just when I can afford stuff my hearing goes. ... I have played around with the PEQ FIR for almost a year now, asking ChatGPT to assist with settings. I just could not get it to sound better. I took my Audiogram this morning, installed the APK. Absolute bliss. The music sounds like I remember it."<br>
 > **Nils H.**
@@ -16,15 +20,16 @@
 > [!IMPORTANT]
 > **Not a hearing aid or medical advice. Start at a low volume.** EverEQ gives you a careful starting point, made from the standard "half-gain" rule. Adjust by ear.
 
-Had a hearing test? Then you have a chart that shows exactly which frequencies you hear less well than you used to. Your Eversolo has a proper 10-band Parametric EQ that can lift exactly those frequencies. **EverEQ connects the two.**
+Had a hearing test? Then you have a chart that shows exactly which frequencies you hear less well than you used to. Your Eversolo has a proper 10-band Parametric EQ that can lift exactly those frequencies. **EverEQ connects the two.** No hearing test? Start with your headphones instead.
 
-- **Every EQ config on your player:** curves, EQ GAIN and what's switched on, left and right.
 - **Enter your audiogram on the player's screen:** left ✕ and right ○ ear, nine points from 250 Hz to 8 kHz (1.5, 3 and 6 kHz included), in 5 dB steps. Leave a point blank if it wasn't tested.
 - **Get your EQ:** gentle (50%) or full (100%), a little bass lift, each ear its own curve or both averaged. Every band stays at the Eversolo's own frequency, so you only type gain and Q.
-- **Follow along on your phone:** scan the QR code and the band list opens in your phone's browser, so it sits next to you while the Eversolo shows its EQ screen.
 - **Put on player:** one tap and EverEQ creates the config on your Eversolo, every band, Independent EQ and EQ GAIN set. You pick the name.
-- **Check it landed:** EverEQ reads the config back and compares every band on both rows, the EQ GAIN and the switches, and says in plain words what differs.
+- **Follow along on your phone:** scan the QR code and the band list opens in your phone's browser, so it sits next to you while the Eversolo shows its EQ screen.
+- **Find your headphones:** search the AutoEq database by brand and model, and pick whose measurement to use when there are several. EverEQ adds the profile as a new config, all bands and EQ GAIN set.
 - **Import and export EQ:** save each config as its own file (the Eversolo's own backup doesn't include EQ) and import it on any Eversolo. Have two? Copy a config straight from the other one on your network.
+- **Check it landed:** EverEQ reads the config back and compares every band on both rows, the EQ GAIN and the switches, and says in plain words what differs.
+- **Every EQ config on your player:** curves, EQ GAIN and what's switched on, left and right.
 
 **It never changes or deletes your configs.** Pick **Put on player** and EverEQ creates a NEW config with your bands (you choose the name), then checks it. Or enter the EQ yourself on the Eversolo's own EQ screen, and EverEQ checks your work. Picking the config for an output, and deleting configs, stay with you on the Eversolo's EQ screen.
 
@@ -38,6 +43,7 @@ Had a hearing test? Then you have a chart that shows exactly which frequencies y
 
 - [Why did I build this?](#why-did-i-build-this)
 - [What you get](#what-you-get)
+- [Find your headphones](#find-your-headphones)
 - [Import and export](#import-and-export)
 - [How it works out your EQ](#how-it-works-out-your-eq)
 - [What it never does](#what-it-never-does)
@@ -55,9 +61,10 @@ Had a hearing test? Then you have a chart that shows exactly which frequencies y
 
 The Eversolo's EQ can do exactly what a hearing test asks for. In practice almost nobody uses it that way, because getting from the chart to the settings is maths, and typing 20 bands in by hand is where the mistakes creep in. A band set on the left row and not the right. A Q of 0.7 where it should be 1.4. You don't hear those mistakes as mistakes. You just decide the EQ doesn't work.
 
-So I built a free app for two things:
+So I built a free app for three things:
 
 - **For anyone with a hearing test:** it does the maths, puts the EQ on your player, then checks every band. **The point is simple: hear the detail that's already in your music, at a normal volume, without turning everything up.**
+- **For anyone who listens on headphones:** good EQ profiles for hundreds of headphones are already out there, free. Getting one onto an Eversolo meant typing in ten bands by hand. Now you pick your model, and it's on your player.
 - **For anyone who wants to keep their EQ settings:** I run two Eversolos, and I wanted a simple way to export and import EQ configs, on the same player and across players. The Eversolo's own backup doesn't include EQ, so EverEQ does it: one file per config, or straight from one player to the other over your network.
 
 ## What you get
@@ -115,13 +122,35 @@ EverEQ reads your configs again, finds the one you made, and compares every band
 
 One thing it can't see is which output uses the config. On **Configure output EQ**, make sure your output is on with your new config picked.
 
+## Find your headphones
+
+No hearing test needed. Every headphone has its own sound, with some frequencies louder or quieter than others. The [AutoEq project](https://github.com/jaakkopasanen/AutoEq) has worked out EQ profiles that even that out, from measurements by oratory1990, crinacle, Rtings and others. EverEQ puts them on your Eversolo.
+
+1. On the first screen, tap **Import / export**, then **Headphone database**.
+2. **Type a brand and model.** Matches show up as you type.
+3. **Tap your headphones, then pick a profile.** Popular models have several, one per source that measured them. Not sure? Import two and compare.
+4. Tap **Import this profile** and keep the suggested name, or type your own.
+
+| Type your model… | …pick a profile |
+|---|---|
+| ![Headphone database search: focal clear typed, with Focal Clear, Focal Clear Mg, Focal Clear MG Professional and Focal Clear (Focal Clear Mg earpads) as matches](docs/screenshots/11-headphone-search.jpg) | ![Four profiles for the Focal Clear Mg, from oratory1990, crinacle, Kuulokenurkka and Rtings, each with its EQ gain; oratory1990 picked; Import this profile](docs/screenshots/11-headphone-profiles.jpg) |
+
+EverEQ creates a **new** config with the profile's bands, the same for left and right, and sets EQ GAIN to the profile's own pre-amp. Then it reads it back and checks it. Last step: pick it for your headphone output on **Configure output EQ**.
+
+![The Eversolo's own EQ screen showing the imported Focal Clear Mg (oratory1990) config: EQ gain −6.8 dB, Parametric EQ on with the headphone's curve, Independent EQ off](docs/screenshots/11-headphone-eversolo-eq.jpg)
+
+- **It will play quieter.** The lower EQ GAIN leaves room for the boosts. Turn the volume up a little when you compare it with EQ off.
+- **Over-ear headphones only for now,** no in-ears.
+- **Your hearing or your headphones, one at a time.** The audiogram EQ and a headphone profile are separate configs. EverEQ doesn't combine them.
+- **It needs the internet,** to get the headphone list and the profiles from GitHub.
+
 ## Import and export
 
 The Eversolo's own backup doesn't include EQ. EverEQ does, one config at a time.
 
 - **Export** (the Export tab) saves the configs you tick, all of them unless you untick some, each as its own file, named after it: `Download › EverEQ › exports › My Tune 2026-12-15.json`. Keep them as a backup, or copy one to a USB stick for another Eversolo or a friend.
 - **Files in Download** lists every config in the export files on this player. Pick one, then **Import this config**.
-- **From another Eversolo:** have two? Tap **Find on network** (or type its address) and EverEQ lists the other player's configs. It remembers the player for next time.
+- **From another Eversolo:** have two? Tap **Find on network** (or **Type an IP**) and EverEQ lists the other player's configs. It remembers the player for next time.
 
 Only the config you pick is copied, always as a **new** config: EverEQ suggests the original name (with a 2 if it's taken), then reads the copy back and compares it to the original. Nothing on the other player changes. A FIR filter's file isn't part of an export, so FIR is turned off in a copy and EverEQ says so.
 
@@ -150,7 +179,7 @@ It's a starting point, not a fitting. Adjust by ear.
 - **Never changes or deletes your configs.** Besides reading, EverEQ can send exactly two things to the player's API: create a new config, and save the bands into the config it just created. Nothing else, by design: no rename, no delete, no reset, no output assignment.
 - **Keeps your hearing numbers at home.** Your audiogram is stored in EverEQ's own storage on the Eversolo. Results and exports you save go to `Download › EverEQ` on the player. Nothing is uploaded.
 - **The phone link stays on your home network.** While the steps are on screen, the Eversolo itself serves one page, behind a random key that changes every time. It stops when you leave the steps.
-- **Talks to the internet once a day, and only to GitHub,** to ask whether there's a new version. That check sends nothing about you.
+- **Goes online for two things, both on GitHub.** Once a day it asks whether there's a new version. And when you open **Headphone database**, it downloads AutoEq's headphone list (kept for a week) and the profiles for the headphones you tap. Your audiogram and your configs are never sent.
 - **Looks for another Eversolo only when you tap Find on network,** and only on your home network.
 - **No accounts, no analytics, no Google services.**
 - **Heads-up:** the Eversolo's Download folder is visible on your home network if you share the player's storage.
@@ -161,7 +190,7 @@ Only tested on the Eversolo DMP-A6 (Gen 1 and Gen 2) on firmware 1.6.40. Other m
 
 ## Download
 
-Get **EverEQ-1.0.2.apk** from the [latest release](https://github.com/malbers/evereq/releases/latest).
+Get **EverEQ-1.0.4.apk** from the [latest release](https://github.com/malbers/evereq/releases/latest).
 
 ## How to Install
 
@@ -173,10 +202,10 @@ Get **EverEQ-1.0.2.apk** from the [latest release](https://github.com/malbers/ev
 
 No network needed.
 
-1. **Copy `EverEQ-1.0.2.apk` onto a USB thumb drive** (FAT32, exFAT or NTFS, which covers almost any drive).
+1. **Copy `EverEQ-1.0.4.apk` onto a USB thumb drive** (FAT32, exFAT or NTFS, which covers almost any drive).
 2. **Plug it into a USB port on the back of the Eversolo.**
 3. **Open the Files app**, pick the USB drive in the list on the left, and go to the folder with the APK.
-4. **Tap the `EverEQ-1.0.2.apk` file, then Install.** If it asks to allow installs from unknown sources, turn that on for Files.
+4. **Tap the `EverEQ-1.0.4.apk` file, then Install.** If it asks to allow installs from unknown sources, turn that on for Files.
 5. **Tap Done**, then find **EverEQ** in the **Apps** tab.
 
 ### Option B: the Eversolo's upload page
@@ -189,7 +218,7 @@ No network needed.
 
    ![Eversolo web upload page with the Upload Apk button](docs/install/2-upload-page.jpg)
 
-3. **Send the app.** Click **Select APK File** and choose the `EverEQ-1.0.2.apk` file from your Downloads folder. It uploads and installs by itself.
+3. **Send the app.** Click **Select APK File** and choose the `EverEQ-1.0.4.apk` file from your Downloads folder. It uploads and installs by itself.
 
    ![Select APK File](docs/install/3-select-apk.jpg)
 
@@ -200,7 +229,7 @@ No network needed.
 1. On the same **Transfer** screen, **Method 2** shows a network share address for Windows (starts with `\\`) and Mac (starts with `smb://`).
 2. Open it on your computer: in Windows File Explorer type the `\\` address in the address bar; on a Mac use **Go > Connect to Server** with the `smb://` address (choose **Guest** if asked).
 3. Copy the APK into any folder on the Eversolo, for example `Download` on the SSD.
-4. On the Eversolo, open the **Files** app, go to that folder and tap the `EverEQ-1.0.2.apk` file. Tap **Install**.
+4. On the Eversolo, open the **Files** app, go to that folder and tap the `EverEQ-1.0.4.apk` file. Tap **Install**.
 
 5. **Tap Open** to start it now, or **Done** and find it later in the **Apps** tab.
 
@@ -221,6 +250,10 @@ EverEQ checks for a new version once a day when you open it. When there is one, 
 ![EverEQ Settings: Updates (Check now), Beta updates, Release notes, Feedback and My other apps; About on the right](docs/screenshots/6-settings.jpg)
 
 ## What's new
+
+**1.0.4** (23 December 2026)
+- **Find your headphones!** Type your model, pick a profile from the AutoEq database, and EverEQ puts it on your Eversolo as a new config, then checks every band. Over-ear headphones for now. Thanks to Václav H. for the idea.
+- **Copies are always yours!** Import the player's built-in config and the copy is now a normal config of your own, so you can delete it.
 
 **1.0.3** (16 December 2026): a whole new look. I focused on functionality first, then did this design pass, to more closely match the Eversolo's own look and feel.
 - **Boosts at a glance!** A bar behind each band's gain shows how much it lifts, in that ear's colour.

@@ -40,11 +40,14 @@ public final class EqApi {
         return fetch("http://" + host + ":" + PORT + "/" + MODEL);
     }
 
-    static String fetch(String url) throws Exception {
+    static String fetch(String url) throws Exception { return fetch(url, 3000, 8000); }
+
+    /** The same, with its own timeouts: the player is 127.0.0.1 (fast); the internet (AutoEq) is not. */
+    static String fetch(String url, int connectMs, int readMs) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod("GET");
-        c.setConnectTimeout(3000);
-        c.setReadTimeout(8000);
+        c.setConnectTimeout(connectMs);
+        c.setReadTimeout(readMs);
         try (InputStream in = c.getInputStream()) {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] buf = new byte[16384];

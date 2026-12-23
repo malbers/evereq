@@ -138,6 +138,8 @@ public final class EqWrite {
         "enablePeqLeftFir", "enablePeqRightFir"};
     /** Never copied from the source: the new config keeps the player's own values for these. */
     static final String[] OWN_KEYS = {"id", "name", "createTime", "isDSP"};
+    /** A config's "type": 1 = made by the owner (deletable on the EQ screen); 0 = the player's built-in first one. */
+    static final int USER_CONFIG = 1;
 
     public static final class Copy {
         public final JSONObject config;
@@ -158,6 +160,10 @@ public final class EqWrite {
         for (String k : OWN_KEYS) {
             if (blank.has(k)) c.put(k, blank.get(k)); else c.remove(k);
         }
+        // 1.0.4: "type" says whose config it is: 0 = the player's built-in first config (it can be renamed, never
+        // deleted), 1 = one the owner made. A copy of the built-in one used to inherit 0, so the EQ screen wouldn't
+        // delete the copy (found on a Gen 1, 2026-12-16). A copy is always the owner's: the new config's own type.
+        c.put("type", blank.optInt("type", USER_CONFIG));
         c.put("isDSP", false);
         Copy out = new Copy(c);
         boolean fir = false;
@@ -165,6 +171,32 @@ public final class EqWrite {
         if (fir) out.notes.add("The original uses a FIR filter. The filter file isn't part of an export, so FIR is off in "
             + "the copy: import the .wav on this player's EQ screen if you want it.");
         return out;
+    }
+
+    /**
+     * 1.0.4 headphone lookup: a profile's bands laid onto the new blank config. Unlike {@link #copy}, the source holds
+     * only the bands, EQ GAIN and the two switches, so the blank config keeps everything else it came with (its id,
+     * name, type, createTime and the player's own defaults). Parametric EQ on, per-ear off, FIR off.
+     */
+    public static Copy overlay(JSONObject blank, JSONObject profile) throws JSONException {
+        JSONObject c = new JSONObject(blank.toString());
+        c.put("type", blank.optInt("type", USER_CONFIG));
+        c.put("isDSP", false);
+        c.put("settingType", profile.optInt("settingType", 0));
+        c.put("enableEQ", profile.optBoolean("enableEQ", true));
+        c.put("enableEQRight", profile.optBoolean("enableEQRight", true));
+        for (String[] row : ROWS) {
+            JSONArray src = profile.getJSONArray(row[0]), base = c.optJSONArray(row[0]), out = new JSONArray();
+            for (int i = 0; i < src.length(); i++) {
+                JSONObject b = base != null && i < base.length() && base.optJSONObject(i) != null
+                    ? new JSONObject(base.getJSONObject(i).toString()) : new JSONObject();
+                JSONObject s = src.getJSONObject(i);
+                for (String k : new String[]{"bw", "bypass", "fc", "gain", "q", "type", "volume"}) b.put(k, s.get(k));
+                out.put(b);
+            }
+            c.put(row[0], out);
+        }
+        return new Copy(c);
     }
 
     /** What the import compares between the original and the copy, read back from the player. */

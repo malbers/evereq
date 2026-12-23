@@ -21,6 +21,9 @@ public final class ReleaseNotes {
      * (hifi/files/evereq/release-notes-long-github.md in Michael's repo).
      */
     static final String[][] NOTES = {
+        {"1.0.4", "2026-12-23",
+            "Find your headphones! Type your model, pick a profile from the AutoEq database, and EverEQ adds it as a new config. Over-ear for now. Thanks to Václav H.",
+            "Copies are always yours! Import the player's built-in config and you can now delete the copy."},
         {"1.0.3", "2026-12-16",
             "A whole new look! I focused on functionality first, then did this design pass, to more closely match the Eversolo's own look and feel.",
             "Boosts at a glance! A bar behind each band's gain shows how much it lifts, in that ear's colour.",
