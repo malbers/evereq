@@ -18,7 +18,7 @@ A free Android app that runs right on your Eversolo streamer.
 > **Nils H.**
 
 > [!TIP]
-> **Beta testers wanted: do you have ringing in your ears?** The [1.0.5 beta](https://github.com/malbers/evereq/releases) has an experimental tinnitus filter, and I need your help to learn whether it makes music more pleasant. You don't need an audiogram. [Here's how to try it](#find-your-tinnitus-pitch), step by step, with test tones to find your pitch. Then tell me how it went: "no different" helps too. Not a treatment or medical advice.
+> **Beta testers wanted: do you have ringing in your ears?** The [1.0.5 beta](https://github.com/malbers/evereq/releases) has an experimental tinnitus filter. Music was more comfortable to me with it on, and I'd love to know if it is for you too. You don't need an audiogram. [Here's how to try it](#find-your-tinnitus-pitch), step by step, with test tones to find your pitch. Then tell me how it went: "no different" helps too. Not a treatment or medical advice.
 
 > [!IMPORTANT]
 > **Not a hearing aid or medical advice. Start at a low volume.** EverEQ gives you a careful starting point, made from the standard "half-gain" rule. Adjust by ear.
@@ -154,7 +154,7 @@ EverEQ creates a **new** config with the profile's bands, the same for left and 
 
 The beta has a tinnitus filter: a narrow notch, or a gentle boost, right at the pitch of your ringing. An owner, Nick B., suggested it. **You don't need an audiogram to use it.**
 
-**Does it help?** I don't know yet. On my DMP-A6 (Gen 1) the notch does what it should: a test tone at that pitch nearly disappears. Whether music is more pleasant with it on is what I'd like you to tell me. I'm not promising it does anything for the ringing itself.
+**Does it help?** It did for me. I have mild tinnitus myself, and playing "Aja" by Steely Dan, 4:30 to 5:30 was more comfortable with the notch on. I couldn't tell any difference in the ringing itself, and that's one song and one pair of ears. So I'd like to know what it does for you.
 
 > [!IMPORTANT]
 > **Start at a low volume, and stop if your tinnitus gets worse.** If your ringing is in one ear only, beats in time with your pulse, or came on suddenly, see a doctor.
