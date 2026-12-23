@@ -1287,7 +1287,7 @@ final class EqView extends View {
         }
         float pw = u.pill(players == null ? "Find on network" : "Search again", x, pillY, "search",
             searching ? null : (Runnable) a::findPlayers);
-        u.pill("Type an address", x + pw + 8, pillY, "type", a::typeAddress);
+        u.pill("Type an IP", x + pw + 8, pillY, "type", a::typeAddress);
 
         float h = CB - y;
         u.card(rx, y, rw, h);
