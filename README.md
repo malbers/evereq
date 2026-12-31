@@ -154,7 +154,7 @@ EverEQ creates a **new** config with the profile's bands, the same for left and 
 
 EverEQ has a tinnitus filter: a narrow notch, or a gentle boost, right at the pitch of your ringing. An owner, Nick B., suggested it. **You don't need an audiogram to use it.**
 
-**Does it help?** It did for me. I have mild tinnitus myself, and playing "Aja" by Steely Dan, 4:30 to 5:30 was more comfortable with the notch on. I couldn't tell any difference in the ringing itself, and that's one song and one pair of ears. So I'd like to know what it does for you.
+**Does it help?** Music was more comfortable to me with it on. I have mild tinnitus myself, and playing "Aja" by Steely Dan, 4:30 to 5:30 was more comfortable with the notch on. I couldn't tell any difference in the ringing itself, and that's one song and one pair of ears. So I'd like to know what it does for you.
 
 > [!IMPORTANT]
 > **Start at a low volume, and stop if your tinnitus gets worse.** If your ringing is in one ear only, beats in time with your pulse, or came on suddenly, see a doctor.
