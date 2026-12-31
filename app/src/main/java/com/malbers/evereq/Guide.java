@@ -14,7 +14,9 @@ public final class Guide {
 
     /** The config name we suggest, and look for again in the check. */
     public static String configName(Audiogram.Result r) {
-        return "Audiogram " + r.strength + "%";
+        String tag = Tinnitus.nameTag(r);
+        if (!r.tested && !tag.isEmpty()) return "Tinnitus " + tag;
+        return "Audiogram " + r.strength + "%" + (tag.isEmpty() ? "" : " " + tag);
     }
 
     public static List<String> steps(Audiogram.Result r) {
@@ -26,8 +28,9 @@ public final class Guide {
                        : "Leave Independent EQ off: one curve for both ears.");
         s.add("EQ GAIN " + db(r.start) + (r.perEar ? " on both rows" : "") + ". Parametric EQ on"
             + (r.perEar ? ", both rows." : "."));
-        s.add(r.perEar ? "Bands 1 to 10, L row then R row: Gain, Q, type Peak. Leave each F as it is. Read them off your phone."
-                       : "Bands 1 to 10: Gain, Q, type Peak. Leave each F as it is. Read them off your phone.");
+        s.add((r.perEar ? "Bands 1 to 10, L row then R row: Gain, Q, type Peak. " : "Bands 1 to 10: Gain, Q, type Peak. ")
+            + (Tinnitus.applied(r) ? "Band 1 is your tinnitus " + Tinnitus.word(r) + ": set its F to " + Tinnitus.moveText(r)
+                + ". Leave every other F as it is." : "Leave each F as it is.") + " Read them off your phone.");
         s.add("Configure output EQ › your output › on › pick " + configName(r) + ". Then come back.");
         return s;
     }
@@ -39,11 +42,13 @@ public final class Guide {
         b.append("Independent EQ: ").append(r.perEar ? "ON" : "OFF").append('\n');
         b.append("EQ GAIN: ").append(plain(r.start)).append(" dB").append(r.perEar ? " (both rows)" : "").append('\n');
         b.append("Parametric EQ: ON").append(r.perEar ? " (both rows)" : "").append('\n');
-        b.append("All bands type Peak, F as it is\n");
+        b.append(Tinnitus.applied(r) ? "All bands type Peak. Band 1: set F to " + Tinnitus.moveText(r) + ". Every other F as it is.\n"
+            : "All bands type Peak, F as it is\n");
         row(b, r.perEar ? "L row" : "Bands", r.left);
         if (r.perEar) row(b, "R row", r.right);
         b.append("\nThen: Configure output EQ > your output > ON > ").append(configName(r)).append('\n');
         b.append("Not a hearing aid or medical advice. Start at a low volume.");
+        if (Tinnitus.applied(r)) b.append("\nTinnitus ").append(Tinnitus.word(r)).append(": ").append(Tinnitus.WARNING);
         return b.toString();
     }
 

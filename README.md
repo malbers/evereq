@@ -18,7 +18,7 @@ A free Android app that runs right on your Eversolo streamer.
 > **Nils H.**
 
 > [!TIP]
-> **Beta testers wanted: do you have ringing in your ears?** The [1.0.5 beta](https://github.com/malbers/evereq/releases) has an experimental tinnitus filter. Music was more comfortable to me with it on, and I'd love to know if it is for you too. You don't need an audiogram. [Here's how to try it](#find-your-tinnitus-pitch), step by step, with test tones to find your pitch. Then tell me how it went: "no different" helps too. Not a treatment or medical advice.
+> **New in 1.0.5: a tinnitus filter, for when you have ringing in your ears.** Music was more comfortable to me with it on, and I'd love to know if it is for you too. You don't need an audiogram. [Here's how to try it](#find-your-tinnitus-pitch), step by step, with test tones to find your pitch. Then tell me how it went: "no different" helps too. It's experimental, and not a treatment or medical advice.
 
 > [!IMPORTANT]
 > **Not a hearing aid or medical advice. Start at a low volume.** EverEQ gives you a careful starting point, made from the standard "half-gain" rule. Adjust by ear.
@@ -150,11 +150,11 @@ EverEQ creates a **new** config with the profile's bands, the same for left and 
 
 ## Find your tinnitus pitch
 
-*Experimental, and only in the [1.0.5 beta](https://github.com/malbers/evereq/releases) for now. Not a treatment or medical advice.*
+*Experimental. Not a treatment or medical advice.*
 
-The beta has a tinnitus filter: a narrow notch, or a gentle boost, right at the pitch of your ringing. An owner, Nick B., suggested it. **You don't need an audiogram to use it.**
+EverEQ has a tinnitus filter: a narrow notch, or a gentle boost, right at the pitch of your ringing. An owner, Nick B., suggested it. **You don't need an audiogram to use it.**
 
-**Does it help?** It did for me. I have mild tinnitus myself, and playing "Aja" by Steely Dan, 4:30 to 5:30 was more comfortable with the notch on. I couldn't tell any difference in the ringing itself, and that's one song and one pair of ears. So I'd like to know what it does for you.
+**Does it help?** Music was more comfortable to me with it on. I have mild tinnitus myself, and playing "Aja" by Steely Dan, 4:30 to 5:30 was more comfortable with the notch on. I couldn't tell any difference in the ringing itself, and that's one song and one pair of ears. So I'd like to know what it does for you.
 
 > [!IMPORTANT]
 > **Start at a low volume, and stop if your tinnitus gets worse.** If your ringing is in one ear only, beats in time with your pulse, or came on suddenly, see a doctor.
@@ -257,7 +257,7 @@ Only tested on the Eversolo DMP-A6 (Gen 1 and Gen 2) on firmware 1.6.40. Other m
 
 ## Download
 
-Get **EverEQ-1.0.4.apk** from the [latest release](https://github.com/malbers/evereq/releases/latest).
+Get **EverEQ-1.0.5.apk** from the [latest release](https://github.com/malbers/evereq/releases/latest).
 
 ## How to Install
 
@@ -269,10 +269,10 @@ Get **EverEQ-1.0.4.apk** from the [latest release](https://github.com/malbers/ev
 
 No network needed.
 
-1. **Copy `EverEQ-1.0.4.apk` onto a USB thumb drive** (FAT32, exFAT or NTFS, which covers almost any drive).
+1. **Copy `EverEQ-1.0.5.apk` onto a USB thumb drive** (FAT32, exFAT or NTFS, which covers almost any drive).
 2. **Plug it into a USB port on the back of the Eversolo.**
 3. **Open the Files app**, pick the USB drive in the list on the left, and go to the folder with the APK.
-4. **Tap the `EverEQ-1.0.4.apk` file, then Install.** If it asks to allow installs from unknown sources, turn that on for Files.
+4. **Tap the `EverEQ-1.0.5.apk` file, then Install.** If it asks to allow installs from unknown sources, turn that on for Files.
 5. **Tap Done**, then find **EverEQ** in the **Apps** tab.
 
 ### Option B: the Eversolo's upload page
@@ -285,7 +285,7 @@ No network needed.
 
    ![Eversolo web upload page with the Upload Apk button](docs/install/2-upload-page.jpg)
 
-3. **Send the app.** Click **Select APK File** and choose the `EverEQ-1.0.4.apk` file from your Downloads folder. It uploads and installs by itself.
+3. **Send the app.** Click **Select APK File** and choose the `EverEQ-1.0.5.apk` file from your Downloads folder. It uploads and installs by itself.
 
    ![Select APK File](docs/install/3-select-apk.jpg)
 
@@ -296,7 +296,7 @@ No network needed.
 1. On the same **Transfer** screen, **Method 2** shows a network share address for Windows (starts with `\\`) and Mac (starts with `smb://`).
 2. Open it on your computer: in Windows File Explorer type the `\\` address in the address bar; on a Mac use **Go > Connect to Server** with the `smb://` address (choose **Guest** if asked).
 3. Copy the APK into any folder on the Eversolo, for example `Download` on the SSD.
-4. On the Eversolo, open the **Files** app, go to that folder and tap the `EverEQ-1.0.4.apk` file. Tap **Install**.
+4. On the Eversolo, open the **Files** app, go to that folder and tap the `EverEQ-1.0.5.apk` file. Tap **Install**.
 
 5. **Tap Open** to start it now, or **Done** and find it later in the **Apps** tab.
 
@@ -317,6 +317,10 @@ EverEQ checks for a new version once a day when you open it. When there is one, 
 ![EverEQ Settings: Updates (Check now), Beta updates, Release notes, Feedback and My other apps; About on the right](docs/screenshots/6-settings.jpg)
 
 ## What's new
+
+**1.0.5** (31 December 2026)
+- **A tinnitus filter!** Set the pitch of your ringing and EverEQ puts a narrow notch or a gentle boost right there, with or without an audiogram. Experimental, not a treatment. [Here's how to use it](#find-your-tinnitus-pitch). Thanks to Nick B. for the idea.
+- **Read the notes on your phone!** Release notes now have a **Read on phone** button: scan the code for the full page, how-to included.
 
 **1.0.4** (23 December 2026)
 - **Find your headphones!** Type your model, pick a profile from the AutoEq database, and EverEQ puts it on your Eversolo as a new config, then checks every band. Over-ear headphones for now. Thanks to Václav H. for the idea.
